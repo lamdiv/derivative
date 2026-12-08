@@ -51,6 +51,7 @@ async function quit() {
   for (const target of targets) target.close(); targets = [];
 }
 async function fill(login, expectedPassword) {
+  await send('selectTab', {id:'fixture'});
   await login.send('Page.navigate', { url: origin + '/' });
   await waitFor(async () => { try { return await login.evaluate(() => !!document.querySelector('[name=username]')); } catch { return false; } }, 'Login form');
   const point = await login.evaluate(() => { const r = document.querySelector('[name=username]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });

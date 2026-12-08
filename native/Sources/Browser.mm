@@ -311,14 +311,17 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
 // Chromium's password WebUI requires Chrome style. Keep it separate from the
 // Alloy child views and share only the explicitly selected Space's context.
 class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
-    public CefRequestHandler, public CefDialogHandler, public CefDisplayHandler, public CefLoadHandler, public CefDevToolsMessageObserver {
+    public CefRequestHandler, public CefDialogHandler, public CefDisplayHandler, public CefLoadHandler, public CefFocusHandler, public CefDevToolsMessageObserver {
  public:
-  PasswordManagerClient(std::string profile, std::string name) : profile_(std::move(profile)), name_(std::move(name)) {}
+  PasswordManagerClient(std::string profile, std::string name, bool hidden) : profile_(std::move(profile)), name_(std::move(name)), hidden_(hidden) {}
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
   CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
+  bool OnSetFocus(CefRefPtr<CefBrowser>, FocusSource) override { return hidden_; }
+  void AllowFocus() { hidden_ = false; }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool) override {
     if (!frame->IsMain()) return false;
     CefURLParts parts;
@@ -431,7 +434,7 @@ class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
     DerivativePasswordImportResult(token.c_str(), json.c_str());
   }
   const std::string profile_, name_;
-  bool ready_ = false, running_ = false;
+  bool ready_ = false, running_ = false, hidden_ = true;
   int message_ = 0;
   std::set<int> conflicts_;
   CefRefPtr<CefBrowser> browser_;
@@ -616,14 +619,17 @@ bool OpenPasswords(const char* space, const char* name, bool hidden) {
   auto context = Context(profile); if (!context) return false;
   if (auto found = passwordManagers.find(profile); found != passwordManagers.end()) {
     NSView* view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(found->second->GetHost()->GetWindowHandle());
-    if (!hidden && !getenv("DERIVATIVE_NATIVE_AUTOMATED")) [view.window makeKeyAndOrderFront:nil];
+    if (!hidden && !getenv("DERIVATIVE_NATIVE_AUTOMATED")) {
+      if (passwordManagerClients.count(profile)) passwordManagerClients.at(profile)->AllowFocus();
+      [view.window makeKeyAndOrderFront:nil];
+    }
     return true;
   }
   if (!pendingPasswordManagers.insert(profile).second) return true;
   CefWindowInfo info; info.runtime_style = CEF_RUNTIME_STYLE_CHROME;
   info.hidden = hidden || getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
   CefBrowserSettings settings;
-  if (!CefBrowserHost::CreateBrowser(info, new PasswordManagerClient(profile, name), "chrome://password-manager/passwords", settings, nullptr, context)) {
+  if (!CefBrowserHost::CreateBrowser(info, new PasswordManagerClient(profile, name, info.hidden), "chrome://password-manager/passwords", settings, nullptr, context)) {
     pendingPasswordManagers.erase(profile); return false;
   }
   return true;
