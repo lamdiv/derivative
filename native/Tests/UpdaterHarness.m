@@ -31,7 +31,13 @@
 - (void)showDownloadDidReceiveDataOfLength:(uint64_t)n {}
 - (void)showDownloadDidStartExtractingUpdate { NSLog(@"EXTRACTING VERIFIED ARCHIVE"); }
 - (void)showExtractionReceivedProgress:(double)p {}
-- (void)showReadyToInstallAndRelaunch:(void (^)(SPUUserUpdateChoice))reply { NSLog(@"INSTALLING"); reply(SPUUserUpdateChoiceInstall); }
+- (void)showReadyToInstallAndRelaunch:(void (^)(SPUUserUpdateChoice))reply {
+ NSLog(@"INSTALLING");
+ reply(SPUUserUpdateChoiceInstall);
+ // With relaunch disabled Sparkle waits for quit. Terminate only this external
+ // test harness; the target is a disposable app, never the user's running app.
+ dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [NSApp terminate:nil]; });
+}
 - (void)showInstallingUpdateWithApplicationTerminated:(BOOL)t retryTerminatingApplication:(void (^)(void))retry {}
 - (void)showUpdateInstalledAndRelaunched:(BOOL)r acknowledgement:(void (^)(void))a { NSLog(@"INSTALLED"); a(); [NSApp terminate:nil]; }
 - (void)dismissUpdateInstallation {}
