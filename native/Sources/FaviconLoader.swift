@@ -8,7 +8,7 @@ import ImageIO
     private let images = NSCache<NSString, NSImage>()
     private let failures = NSCache<NSString, NSDate>()
     private var pending: [String: Task<NSImage?, Never>] = [:]
-    private let session: URLSession
+    private nonisolated let session: URLSession
 
     init() {
         let config = URLSessionConfiguration.ephemeral
@@ -18,11 +18,17 @@ import ImageIO
         images.countLimit = 256; images.totalCostLimit = 8 * 1024 * 1024
         failures.countLimit = 256
     }
-    private static func webURL(_ url: URL?) -> URL? {
+    private nonisolated static func webURL(_ url: URL?) -> URL? {
         guard let url, var parts = URLComponents(url: url, resolvingAgainstBaseURL: true),
               ["http", "https"].contains(parts.scheme?.lowercased() ?? ""), parts.host != nil else { return nil }
         parts.user = nil; parts.password = nil; parts.fragment = nil
         return parts.url
+    }
+    func cachedImage(for value: String) -> NSImage? {
+        guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return nil }
+        origin.path = "/"; origin.query = nil
+        guard let root = origin.url else { return nil }
+        return images.object(forKey: root.absoluteString as NSString)
     }
     func image(for value: String) async -> NSImage? {
         guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return nil }
@@ -39,7 +45,7 @@ import ImageIO
         else { failures.setObject(NSDate(timeIntervalSinceNow: 60), forKey: key as NSString) }
         return image
     }
-    private func load(root: URL) async -> NSImage? {
+    private nonisolated func load(root: URL) async -> NSImage? {
         let conventional = root.appendingPathComponent("favicon.ico")
         if let image = await icon(conventional) { return image }
         // Rendering an unopened favorite or history result must not visit its
@@ -51,13 +57,13 @@ import ImageIO
         }
         return nil
     }
-    private func icon(_ url: URL) async -> NSImage? {
+    private nonisolated func icon(_ url: URL) async -> NSImage? {
         guard let (data, _) = await resource(url, limit: 1024 * 1024, headOnly: false),
               let source = CGImageSourceCreateWithData(data as CFData, nil),
               let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 64, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
         return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
-    private func resource(_ url: URL, limit: Int, headOnly: Bool) async -> (Data, HTTPURLResponse)? {
+    private nonisolated func resource(_ url: URL, limit: Int, headOnly: Bool) async -> (Data, HTTPURLResponse)? {
         do {
             var request = URLRequest(url: url)
             request.setValue(headOnly ? "text/html" : "image/*", forHTTPHeaderField: "Accept")
@@ -72,7 +78,7 @@ import ImageIO
             return (data, response)
         } catch { return nil }
     }
-    static func candidates(in data: Data, base: URL) -> [URL] {
+    nonisolated static func candidates(in data: Data, base: URL) -> [URL] {
         // Tidy HTML parses declarations without executing scripts or loading subresources.
         guard let document = try? XMLDocument(data: data, options: [.documentTidyHTML, .nodeLoadExternalEntitiesNever]) else { return [] }
         let baseURL = (try? document.nodes(forXPath: "//base[@href]").first as? XMLElement).flatMap { $0.attribute(forName: "href")?.stringValue }.flatMap { webURL(URL(string: $0, relativeTo: base)?.absoluteURL) } ?? base

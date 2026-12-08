@@ -120,7 +120,8 @@ import QuartzCore
         pageHost.addSubview(splitDivider)
         home = NSHostingView(rootView: HomeView(model: model, search: homeSearch, submit: { [weak self] in self?.navigate($0, newTab: true) }, choose: { [weak self] in self?.selectTab($0) }))
         pageHost.addSubview(home); home.autoresizingMask = [.width, .height]
-        homeObservation = homeSearch.$query.dropFirst().sink { [weak self] query in
+        homeSearch.bind(to: store)
+        homeObservation = homeSearch.queryChanges.sink { [weak self] query in
             guard !query.isEmpty else { return }
             DispatchQueue.main.async {
                 guard let self, self.store.active == nil, self.searchPanel == nil, !self.home.isHidden else { return }
@@ -193,16 +194,7 @@ import QuartzCore
         zoomIndicator.frame = NSRect(x: pageHost.frame.midX-64, y: pageHost.frame.minY+16, width: 128, height: 44)
         root.addSubview(zoomIndicator, positioned: .above, relativeTo: pageHost)
         scrim.frame = bounds
-        if let panel = searchPanel {
-            root.addSubview(scrim, positioned: .above, relativeTo: sidebar)
-            root.addSubview(panel, positioned: .above, relativeTo: scrim)
-            let top = min(260, bounds.height*0.28)
-            let count = min(5, nativeSuggestions(searchModel?.query ?? "", store: store).count)
-            let height = min(bounds.height-top-24, CGFloat(count)*60+100)
-            let searchArea = pageHost.frame
-            let searchWidth = min(720, max(1, searchArea.width-48))
-            panel.frame = NSRect(x: searchArea.midX-searchWidth/2, y: top, width: searchWidth, height: height)
-        }
+        layoutSearchPanel()
         if let panel = auxiliaryPanel {
             scrim.frame = bounds
             root.addSubview(scrim, positioned: .above, relativeTo: sidebar)
@@ -376,7 +368,8 @@ import QuartzCore
         closeOverlay(focus: false); searchEditsCurrent = edit
         let search = SearchModel(query: initialQuery ?? (edit ? model.address : "")); searchModel = search
         if store.active == nil { home.isHidden = true }
-        searchObservation = search.$query.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.layout() } }
+        search.bind(to: store)
+        searchObservation = search.$presentation.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.layoutSearchPanel() } }
         let panel = NSHostingView(rootView: SearchView(model: search, browser: model, submit: { [weak self] text in self?.navigate(text, newTab: !edit) }, dismiss: { [weak self] in self?.closeSearch() }, choose: { [weak self] in self?.selectTab($0) }))
         panel.safeAreaRegions = []; panel.sizingOptions = []
         searchPanel = panel; root.addSubview(scrim); root.addSubview(panel); layout(); animateIn(panel); focusSearch(in: panel, select: edit)
@@ -395,6 +388,19 @@ import QuartzCore
                 else if let editor = field.currentEditor() { editor.selectedRange = NSRange(location: (field.stringValue as NSString).length, length: 0) }
             }
         }
+    }
+    func layoutSearchPanel() {
+        guard let panel = searchPanel else { return }
+        let bounds = root.bounds
+        if scrim.superview != root { root.addSubview(scrim, positioned: .above, relativeTo: sidebar) }
+        if panel.superview != root { root.addSubview(panel, positioned: .above, relativeTo: scrim) }
+        let top = min(260, bounds.height*0.28)
+        let count = min(5, searchModel?.presentation.results.count ?? 0)
+        let height = min(bounds.height-top-24, CGFloat(count)*60+100)
+        let searchArea = pageHost.frame
+        let searchWidth = min(720, max(1, searchArea.width-48))
+        let frame = NSRect(x: searchArea.midX-searchWidth/2, y: top, width: searchWidth, height: height)
+        if !NSEqualRects(panel.frame, frame) { panel.frame = frame }
     }
     func closeSearch(focus: Bool = true) {
         searchObservation = nil; searchPanel?.removeFromSuperview(); searchPanel = nil; searchModel = nil; scrim.removeFromSuperview()

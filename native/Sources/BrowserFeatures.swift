@@ -344,15 +344,14 @@ import SwiftUI
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if !flags.contains(.command), !flags.contains(.control), !flags.contains(.option), auxiliaryPanel == nil, (event.keyCode == 125 || event.keyCode == 126), let search = searchModel ?? (home?.isHidden == false ? homeSearch : nil) {
-            let count = nativeSuggestions(search.query, store: store).count
-            if count > 0 { search.selected = (search.selected+(event.keyCode == 125 ? 1 : -1)+count)%count; return true }
+            if search.moveSelection(event.keyCode == 125 ? 1 : -1, in: store) { return true }
         }
         if flags.contains([.control, .command]), !flags.contains(.option), !flags.contains(.shift), key == "f" { maximizeWindowControl(); return true }
         if flags.contains(.control), !flags.contains(.command), !flags.contains(.option) {
             if event.keyCode == 48 { recent(flags.contains(.shift) ? -1 : 1); return true }
             if !flags.contains(.shift), let number = Int(key), (1...9).contains(number), store.state.spaces.indices.contains(number-1) { selectSpace(store.state.spaces[number-1].id); return true }
         }
-        if event.keyCode == 53 { model.dragging = nil; model.dropTarget = nil; if auxiliaryPanel != nil || searchPanel != nil { closeOverlay(); return true }; DerivativeStop(); return false }
+        if event.keyCode == 53 { if model.dragging != nil { model.dragging = nil }; if model.dropTarget != nil { model.dropTarget = nil }; if auxiliaryPanel != nil || searchPanel != nil { closeOverlay(); return true }; DerivativeStop(); return false }
         guard flags.contains(.command), !flags.contains(.control) else { return false }
         if !flags.contains(.option) {
             if key == "=" || key == "+" || event.keyCode == 69 { zoomInPage(); return true }

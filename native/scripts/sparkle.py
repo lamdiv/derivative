@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import shutil
 import tarfile
+import tempfile
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,10 +22,20 @@ def dependency():
         partial.replace(archive)
     if hashlib.sha256(archive.read_bytes()).hexdigest() != LOCK['sha256']:
         raise RuntimeError('Sparkle archive checksum mismatch')
-    destination = cache / f'sparkle-{LOCK["version"]}'
-    if destination.exists():
-        shutil.rmtree(destination)
-    destination.mkdir()
-    with tarfile.open(archive) as bundle:
-        bundle.extractall(destination, filter='data')
+    # Immutable, content-addressed extraction: a second build must not remove
+    # headers or executables while the first compiler/signing tool uses them.
+    destination = cache / f'sparkle-{LOCK["version"]}-{LOCK["sha256"][:12]}'
+    if not destination.exists():
+        with tempfile.TemporaryDirectory(prefix='sparkle-extract-', dir=cache) as temporary:
+            extracted = Path(temporary) / 'distribution'
+            extracted.mkdir()
+            with tarfile.open(archive) as bundle:
+                bundle.extractall(extracted, filter='data')
+            try:
+                extracted.rename(destination)
+            except OSError:
+                if not destination.is_dir():
+                    raise
+    if not (destination / 'Sparkle.framework/Headers/SPUUpdaterDelegate.h').is_file():
+        raise RuntimeError('Incomplete Sparkle cache; restore it when no builds are running')
     return destination

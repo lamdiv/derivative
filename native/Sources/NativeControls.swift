@@ -59,11 +59,11 @@ struct BrowserDownload: Identifiable {
     var displayAddress: String { SavedBrowserState.displayAddress(address) }
     var canBack: Bool { store.active?.canBack ?? false }
     var canForward: Bool { store.active?.canForward ?? false }
-    var ink: Color { dark ? .white.opacity(0.9) : Color(red: 0.17, green: 0.16, blue: 0.20) }
+    var ink: Color { dark ? Color(red: 0.94, green: 0.94, blue: 0.96) : Color(red: 0.18, green: 0.19, blue: 0.22) }
     var palette: SpacePalette { .named(store.space.color) }
     var surface: Color { palette.surface(dark: dark) }
     var sidebarSurface: Color { palette.sidebar(dark: dark) }
-    var wash: Color { dark ? .white.opacity(0.10) : .black.opacity(0.055) }
+    var wash: Color { dark ? .white.opacity(0.065) : .black.opacity(0.035) }
     var accent: Color { palette.accent }
     init(store: BrowserStore) {
         self.store = store
@@ -94,6 +94,7 @@ struct SiteIcon: View {
     let title: String
     var size: CGFloat = 16
     var allowsNetwork = true
+    var networkDelay: UInt64 = 0
     @SidebarRowState<NSImage?> private var icon = nil
     var body: some View {
         Group {
@@ -101,8 +102,13 @@ struct SiteIcon: View {
             else { Text(String(title.prefix(1)).uppercased()).font(.system(size: size*0.7, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4)) }
         }.frame(width: size, height: size).accessibilityHidden(true)
             .task(id: "\(allowsNetwork):\(url)") {
-                icon = nil
-                guard allowsNetwork else { return }
+                let cached = allowsNetwork ? FaviconLoader.shared.cachedImage(for: url) : nil
+                if icon !== cached { icon = cached }
+                guard allowsNetwork, cached == nil else { return }
+                if networkDelay > 0 {
+                    do { try await Task.sleep(nanoseconds: networkDelay) } catch { return }
+                }
+                guard !Task.isCancelled else { return }
                 let loaded = await FaviconLoader.shared.image(for: url)
                 if !Task.isCancelled { icon = loaded }
             }
@@ -141,7 +147,7 @@ struct SidebarView: View {
                             groupLabel("Today", pinned: false)
                             if splitAnchor?.pinned == false { NativeSplitGroup(model: model) }
                             ForEach(visibleTabs.filter { !$0.pinned }) { NativeTabRow(model: model, tab: $0) }
-                            if model.store.active != nil && model.store.active?.favoriteId == nil {
+                            if model.store.active != nil {
                                 Button(action: model.newSearch) {
                                     Label("New tab", systemImage: "plus").font(.system(size: 12))
                                         .foregroundStyle(newTabHovered ? model.ink : model.ink.opacity(0.5))
@@ -372,7 +378,7 @@ struct SidebarDrop: DropDelegate {
         update(info)
     }
     func dropUpdated(info: DropInfo) -> DropProposal? { update(info); return DropProposal(operation: operation) }
-    func dropExited(info: DropInfo) { model.dropTarget = nil }
+    func dropExited(info: DropInfo) { if model.dropTarget != nil { model.dropTarget = nil } }
     private func update(_ info: DropInfo) {
         updateTarget(y: info.location.y)
     }
@@ -401,7 +407,10 @@ struct SidebarDrop: DropDelegate {
     func performTokenDrop(y: CGFloat, token suppliedToken: String? = nil) -> Bool {
         guard let token = suppliedToken ?? model.dragging, accepts(token) else { return false }
         defer {
-            if model.dragging == nil || model.dragging == token { model.dragging = nil; model.dropTarget = nil }
+            if model.dragging == nil || model.dragging == token {
+                if model.dragging != nil { model.dragging = nil }
+                if model.dropTarget != nil { model.dropTarget = nil }
+            }
         }
         let parts = token.split(separator: ":", maxSplits: 1).map(String.init)
         guard parts.count == 2 else { return false }
@@ -427,15 +436,15 @@ struct SidebarDrop: DropDelegate {
         if parts[0] == "folder" && kind == "folder" { model.store.reorderFolder(source, before: id); return true }
         guard parts[0] == "tab", source != id else { return false }
         if kind == "tab", let target = model.store.state.tabs.first(where: { $0.id == id }) {
-            if y >= 6 && y <= 28 {
-                guard model.store.state.tabs.first(where: { $0.id == source })?.spaceId == target.spaceId else { return false }
+            let sameSpace = model.store.state.tabs.first(where: { $0.id == source })?.spaceId == target.spaceId
+            if y >= 6 && y <= 28 && sameSpace {
                 model.send("split.open", id: source, ["withId": id])
             }
             else {
                 let siblings = model.store.state.tabs.filter { $0.id != source && $0.spaceId == target.spaceId && $0.pinned == target.pinned && $0.folderId == target.folderId }
                 let next = siblings.firstIndex { $0.id == id }.flatMap { index in siblings.indices.contains(index+1) ? siblings[index+1].id : nil }
                 var values = ["spaceId": target.spaceId, "pinned": String(target.pinned), "folderId": target.folderId ?? ""]
-                if y <= 8 { values["beforeId"] = id } else if let next { values["beforeId"] = next }
+                if y <= 8 || (y <= 28 && !sameSpace) { values["beforeId"] = id } else if let next { values["beforeId"] = next }
                 model.send("tab.place", id: source, values)
             }
         } else if kind == "folder" { model.send("tab.place", id: source, ["folderId": id, "pinned": "true"]) }
@@ -449,30 +458,8 @@ private struct SidebarLayoutProbe: NSViewRepresentable {
     func updateNSView(_ view: NSView, context: Context) {}
 }
 
-@MainActor final class SearchModel: ObservableObject {
-    @Published var query: String
-    @Published var selected = 0
-    init(query: String) { self.query = query }
-}
-struct SearchSuggestion: Identifiable {
-    var id: String, title: String, detail: String, url: String, kind: String
-    var loadsIcon = true
-}
 @MainActor func nativeSuggestions(_ query: String, store: BrowserStore) -> [SearchSuggestion] {
-    let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
-    func matches(_ title: String, _ url: String) -> Bool { q.isEmpty || (title+" "+url).localizedCaseInsensitiveContains(q) }
-    var results = store.currentTabs.filter { matches($0.title, $0.url) }.sorted { $0.lastActive > $1.lastActive }.prefix(5).map { SearchSuggestion(id: $0.id, title: $0.title, detail: ($0.id == store.state.activeTabId ? "Current tab" : "Switch to tab")+" · "+$0.url, url: $0.url, kind: "tab", loadsIcon: $0.lastActive > 0) }
-    let urls = Set(results.map(\.url))
-    if store.active != nil || !q.isEmpty { results += store.state.history.filter { !urls.contains($0.url) && matches($0.title, $0.url) }.prefix(4).map { SearchSuggestion(id: "history:"+$0.url, title: $0.title, detail: "History · "+$0.url, url: $0.url, kind: "history") } }
-    if !q.isEmpty, let url = SavedBrowserState.resolve(q, engine: store.state.preferences.searchEngine) {
-        let web = !q.contains(where: \.isWhitespace) && (q.contains(".") || q.hasPrefix("http") || q.hasPrefix("localhost"))
-        if web && !results.contains(where: { $0.url == url.absoluteString }) { results.insert(SearchSuggestion(id: "url", title: url.host ?? q, detail: "Open website · "+url.absoluteString, url: url.absoluteString, kind: "url"), at: 0) }
-        for (id, title) in [("sidebar.toggle", "Toggle sidebar"), ("settings", "Open settings")] where title.localizedCaseInsensitiveContains(q) { results.append(SearchSuggestion(id: id, title: title, detail: "Command", url: "", kind: "command")) }
-        var search = URLComponents(string: store.state.preferences.searchEngine == "duckduckgo" ? "https://duckduckgo.com/" : "https://www.google.com/search")!
-        search.queryItems = [URLQueryItem(name: "q", value: q)]
-        results.append(SearchSuggestion(id: "search", title: "Search for “\(q)”", detail: store.state.preferences.searchEngine == "google" ? "Google Search" : "DuckDuckGo", url: search.url!.absoluteString, kind: "search"))
-    }
-    return Array(results.prefix(8))
+    nativeSuggestions(query, state: store.state)
 }
 struct SearchView: View {
     @ObservedObject var model: SearchModel
@@ -481,22 +468,24 @@ struct SearchView: View {
     let dismiss: () -> Void
     let choose: (String) -> Void
     var loadIcons = true
-    private var results: [SearchSuggestion] { nativeSuggestions(model.query, store: browser.store) }
+    private var results: [SearchSuggestion] { model.presentation.results }
     private func execute(_ result: SearchSuggestion) {
         if result.kind == "tab" { choose(result.id) }
         else if result.kind == "command" { dismiss(); browser.send(result.id) }
         else { submit(result.url) }
     }
     private func confirm() {
-        if !results.isEmpty { execute(results[max(0, min(model.selected, results.count-1))]) }
+        // Enter must use the current text even if a background match is pending.
+        let current = model.suggestions(for: browser.store)
+        if !current.isEmpty { execute(current[max(0, min(model.selected, current.count-1))]) }
         else { submit(model.query) }
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                Image(systemName: "magnifyingglass").font(.system(size: 16)).foregroundStyle(.secondary)
-                    .frame(width: 28, height: 28).background(browser.wash, in: RoundedRectangle(cornerRadius: 8))
-                TextField("", text: $model.query, prompt: Text("Search or enter URL").foregroundColor(browser.ink.opacity(0.62))).textFieldStyle(.plain).font(.system(size: 20, weight: .medium)).onSubmit(confirm).accessibilityLabel("Search or enter URL")
+                Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .regular)).foregroundStyle(browser.ink.opacity(0.45))
+                    .frame(width: 28, height: 28)
+                NativeSearchField(model: model, ink: NSColor(browser.ink), submit: confirm, dismiss: dismiss).frame(maxWidth: .infinity).frame(height: 28)
                 Button("esc", action: dismiss).buttonStyle(.plain).font(.system(size: 9, weight: .medium, design: .monospaced)).padding(.horizontal, 6).padding(.vertical, 4).background(browser.wash, in: RoundedRectangle(cornerRadius: 5)).accessibilityLabel("Dismiss search")
             }.padding(.horizontal, 20).padding(.vertical, 18)
             if !results.isEmpty { ScrollViewReader { proxy in ScrollView { VStack(spacing: 0) { ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
@@ -504,24 +493,23 @@ struct SearchView: View {
                     Button { execute(result) } label: {
                         HStack(spacing: 12) {
                             if result.kind == "search" || result.kind == "command" { Image(systemName: result.kind == "search" ? "magnifyingglass" : "command").frame(width: 20) }
-                            else { SiteIcon(url: result.url, title: result.title, size: 20, allowsNetwork: loadIcons && result.loadsIcon).padding(4).background(browser.wash.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)) }
+                            else { SiteIcon(url: result.url, title: result.title, size: 20, allowsNetwork: loadIcons && result.loadsIcon, networkDelay: 150_000_000).padding(4) }
                             VStack(alignment: .leading, spacing: 3) { Text(result.title).font(.system(size: 13, weight: .medium)); Text(result.detail).font(.system(size: 11)).foregroundStyle(.secondary) }.lineLimit(1)
                             Spacer()
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
                     if result.kind == "tab" { Button { browser.closeTab(result.id) } label: { Image(systemName: "xmark").font(.system(size: 11)).padding(10) }.accessibilityLabel("Close result \(result.title)") }
-                }.buttonStyle(SidebarImmediateButtonStyle()).background(browser.accent.opacity(index == min(max(0, model.selected), results.count-1) ? (browser.dark ? 0.18 : 0.13) : 0), in: RoundedRectangle(cornerRadius: 11)).padding(.horizontal, 8).id(index).onHover { if $0 { model.selected = index } }
-            } } }.frame(maxHeight: CGFloat(min(5, results.count))*60).scrollIndicators(.hidden).onChange(of: model.selected) { _, index in proxy.scrollTo(index, anchor: .center) } } }
+                }.buttonStyle(SidebarImmediateButtonStyle()).background(browser.accent.opacity(index == min(max(0, model.selected), results.count-1) ? (browser.dark ? 0.13 : 0.10) : 0), in: RoundedRectangle(cornerRadius: 11)).padding(.horizontal, 8).id(index).onHover { if $0, model.selected != index { model.selected = index } }
+            } } }.frame(maxHeight: CGFloat(min(5, results.count))*60).scrollIndicators(.hidden).onChange(of: model.keyboardSelection) { _, _ in proxy.scrollTo(model.selected, anchor: .center) } } }
             HStack(spacing: 5) {
-                if model.query.isEmpty { SpaceGlyph(icon: browser.store.space.icon); Text("Search in "+browser.store.space.name) }
+                if model.presentation.query.isEmpty { SpaceGlyph(icon: browser.store.space.icon); Text("Search in "+browser.store.space.name) }
                 else { keycap("↑"); keycap("↓"); Text("Select") }
                 Spacer(); keycap("↵"); Text("Open")
             }.font(.system(size: 10)).foregroundStyle(.secondary).padding(.horizontal, 20).padding(.vertical, 11)
         }
         .foregroundStyle(browser.ink).derivativeGlass(browser, radius: 20, kind: .search, elevated: true)
         .padding(1).preferredColorScheme(browser.dark ? .dark : .light).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top).ignoresSafeArea()
-        .onExitCommand(perform: dismiss).onMoveCommand { direction in if !results.isEmpty { if direction == .down { model.selected = (model.selected+1)%results.count }; if direction == .up { model.selected = (model.selected-1+results.count)%results.count } } }
-        .onChange(of: model.query) { _, _ in model.selected = 0 }
+        .onExitCommand(perform: dismiss).onMoveCommand { direction in if direction == .down { model.moveSelection(1, in: browser.store) }; if direction == .up { model.moveSelection(-1, in: browser.store) } }
     }
     private func keycap(_ value: String) -> some View {
         Text(value).font(.system(size: 8, weight: .medium, design: .monospaced)).padding(.horizontal, 4).padding(.vertical, 2).background(browser.wash, in: RoundedRectangle(cornerRadius: 4))
@@ -553,7 +541,7 @@ struct HomeView: View {
         GeometryReader { geometry in
             VStack(spacing: 20) {
                 NativeBrand().foregroundStyle(model.accent)
-                Text("New tab").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
+                Text("New tab").font(.system(size: 12, weight: .regular)).foregroundStyle(.secondary)
                 SearchView(model: search, browser: model, submit: submit, dismiss: { search.query = "" }, choose: choose, loadIcons: model.store.active == nil).frame(width: min(720, max(200, geometry.size.width-48)))
             }.frame(maxWidth: .infinity).padding(.top, max(24, geometry.size.height*0.38-110))
         }.background(model.surface).foregroundStyle(model.ink).preferredColorScheme(model.dark ? .dark : .light).ignoresSafeArea()
