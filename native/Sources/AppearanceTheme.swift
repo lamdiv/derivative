@@ -14,14 +14,16 @@ struct SpacePalette: Identifiable {
     let darkSidebar: Color
     func surface(dark: Bool) -> Color { dark ? self.dark : light }
     func sidebar(dark: Bool) -> Color { dark ? darkSidebar : lightSidebar }
+    // Neutral reading surfaces keep the webpage in focus. Space color lives in
+    // the sidebar's subtle tint and small accents rather than a full color wash.
     static let all: [SpacePalette] = [
-        .init(id: "lavender", name: "Lilac", accent: tone(0xB39ADB), light: tone(0xFBF9FF), dark: tone(0x2B2735), lightSidebar: tone(0xEBE4F8), darkSidebar: tone(0x51465F)),
-        .init(id: "mint", name: "Mint", accent: tone(0x82BCA5), light: tone(0xF6FCF8), dark: tone(0x242F2C), lightSidebar: tone(0xE0F2E8), darkSidebar: tone(0x435F54)),
-        .init(id: "peach", name: "Peach", accent: tone(0xD9A07D), light: tone(0xFFFAF5), dark: tone(0x332B27), lightSidebar: tone(0xFBE8D9), darkSidebar: tone(0x6A5143)),
-        .init(id: "blue", name: "Sky", accent: tone(0x8AADD9), light: tone(0xF7FAFF), dark: tone(0x252D39), lightSidebar: tone(0xE2EDFC), darkSidebar: tone(0x4A5D75)),
-        .init(id: "blush", name: "Rose", accent: tone(0xD299B4), light: tone(0xFFF8FB), dark: tone(0x342932), lightSidebar: tone(0xF7E1EB), darkSidebar: tone(0x674C5E)),
-        .init(id: "butter", name: "Butter", accent: tone(0xD4B76D), light: tone(0xFFFDF5), dark: tone(0x312E24), lightSidebar: tone(0xFBF0CE), darkSidebar: tone(0x655C42)),
-        .init(id: "cloud", name: "Cloud", accent: tone(0xA2B0C3), light: tone(0xFBFCFE), dark: tone(0x292D35), lightSidebar: tone(0xEDF1F7), darkSidebar: tone(0x505968))
+        .init(id: "lavender", name: "Lilac", accent: tone(0xA390C5), light: tone(0xFAF9FC), dark: tone(0x303036), lightSidebar: tone(0xEFEDF3), darkSidebar: tone(0x3C3943)),
+        .init(id: "mint", name: "Mint", accent: tone(0x79A48F), light: tone(0xF9FBFA), dark: tone(0x2F3332), lightSidebar: tone(0xEAF0ED), darkSidebar: tone(0x37413D)),
+        .init(id: "peach", name: "Peach", accent: tone(0xC39C83), light: tone(0xFCFAF8), dark: tone(0x34312F), lightSidebar: tone(0xF3ECE6), darkSidebar: tone(0x433D38)),
+        .init(id: "blue", name: "Sky", accent: tone(0x8BABC7), light: tone(0xF9FAFC), dark: tone(0x303238), lightSidebar: tone(0xEBEFF4), darkSidebar: tone(0x383E48)),
+        .init(id: "blush", name: "Rose", accent: tone(0xC097AC), light: tone(0xFCF9FA), dark: tone(0x343034), lightSidebar: tone(0xF3EAEE), darkSidebar: tone(0x433A40)),
+        .init(id: "butter", name: "Butter", accent: tone(0xB5A16D), light: tone(0xFCFBF8), dark: tone(0x34332E), lightSidebar: tone(0xF2EFE5), darkSidebar: tone(0x434035)),
+        .init(id: "cloud", name: "Cloud", accent: tone(0x96A3B4), light: tone(0xFAFBFC), dark: tone(0x303237), lightSidebar: tone(0xEDEFF2), darkSidebar: tone(0x3B3F46))
     ]
     static func named(_ id: String) -> SpacePalette { all.first { $0.id == id } ?? all[0] }
 }

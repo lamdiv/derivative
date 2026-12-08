@@ -17,10 +17,10 @@ struct FavoriteTile: View {
             .onDrag { hovered = false; return model.provider("favorite:"+favorite.id) }
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(model.accent.opacity(active ? 0.95 : opened ? 0.55 : 0), lineWidth: active ? 2 : 1)
+                    .strokeBorder(model.accent.opacity(active ? 0.65 : opened ? 0.32 : 0), lineWidth: active ? 1.5 : 1)
                     .allowsHitTesting(false)
             }
-            .scaleEffect(model.dragging == "favorite:"+favorite.id ? 0.94 : hovered ? 1.025 : 1)
+            .scaleEffect(model.dragging == "favorite:"+favorite.id ? 0.96 : hovered ? 1.01 : 1)
             .onHover { hovered = $0 }.animation(.easeOut(duration: 0.12), value: hovered)
             .animation(.easeOut(duration: 0.12), value: active)
             .animation(.easeOut(duration: 0.12), value: opened)
