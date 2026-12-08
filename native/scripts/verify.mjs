@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, rm, realpath } from 'node:fs/promises';
+import { mkdtemp, rm, realpath, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -8,6 +8,11 @@ import { chromium } from 'playwright';
 import { command, waitFor } from './driver.mjs';
 
 const server=createServer((req,res)=>{
+  if(req.url==='/browser-identity'){
+    res.setHeader('content-type','application/json');
+    res.end(JSON.stringify({userAgent:req.headers['user-agent'],brands:req.headers['sec-ch-ua']}));
+    return;
+  }
   res.setHeader('content-type','text/html');
   res.end(`<!doctype html><title>${req.url==='/two'?'Second page':'Native Chromium fixture'}</title><style>body{font:18px system-ui;padding:60px;background:#faf7f2;color:#453f4d}textarea{display:block;margin:25px 0;width:300px;height:80px}</style><h1>Chromium, with native controls</h1><textarea aria-label="Draft" placeholder="Type here"></textarea><a href="/two">Next page</a>`);
 });
@@ -31,6 +36,15 @@ try {
   await page.waitForURL(address+'/');
   await page.getByRole('heading',{name:'Chromium, with native controls'}).waitFor();
   assert.equal(await page.evaluate(()=>typeof process),'undefined');
+  const engine=JSON.parse(await readFile('native/cef.lock.json','utf8'));
+  const major=/chromium-(\d+)\./.exec(engine.version)[1];
+  const identity=await page.evaluate(async()=>({userAgent:navigator.userAgent,brands:navigator.userAgentData?.brands??[],http:await fetch('/browser-identity').then(r=>r.json())}));
+  assert.match(identity.userAgent,new RegExp('\\bChrome/'+major+'\\.'),'Retain the real Chromium product/version');
+  assert.equal(identity.http.userAgent,identity.userAgent,'HTTP and JavaScript browser identification must agree');
+  assert.equal(identity.userAgent.includes('Derivative/'),false,'Do not replace Chromium with an unrecognized product token');
+  assert.ok(identity.brands.some(brand=>brand.brand==='Chromium'&&brand.version===major),'Client hints must report the same Chromium engine');
+  assert.ok(identity.http.brands?.includes('"Chromium"'),'Send native Chromium client hints to websites');
+  console.log('PASS: default Chromium identity is consistent across HTTP, JavaScript, and client hints.');
   await page.getByRole('textbox',{name:'Draft'}).fill('A native browser with a real Chromium page');
   assert.equal(await page.getByRole('textbox',{name:'Draft'}).inputValue(),'A native browser with a real Chromium page');
   await page.getByRole('link',{name:'Next page'}).click();

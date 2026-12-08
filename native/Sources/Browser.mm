@@ -580,7 +580,8 @@ int main(int argc, char* argv[]) {
     CefString(&settings.root_cache_path) = profile.UTF8String;
     CefString(&settings.cache_path) = [profile stringByAppendingPathComponent:@"Default"].UTF8String;
     CefString(&settings.log_file) = [profile stringByAppendingPathComponent:@"chromium.log"].UTF8String;
-    CefString(&settings.user_agent_product) = "Derivative/0.1";
+    // Keep Chromium's default product/version and client hints consistent.
+    // Replacing the product token breaks sites that recognize Chromium here.
     settings.log_severity = LOGSEVERITY_WARNING;
     if (!CefInitialize(CefMainArgs(argc, argv), settings, new BrowserApp(), nullptr)) return CefGetExitCode();
     CefRunMessageLoop();
