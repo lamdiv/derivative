@@ -20,7 +20,7 @@ await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const origin = `http://127.0.0.1:${server.address().port}`;
 const portServer = createServer(); await new Promise(resolve => portServer.listen(0, '127.0.0.1', resolve)); const port = portServer.address().port; await new Promise(resolve => portServer.close(resolve));
 await writeFile(join(root, 'native-state.json'), JSON.stringify({ version: 2, spaces: [{ id: 'personal', name: 'Personal', icon: 'camera.macro', color: 'lavender' }, { id: 'work', name: 'Work', icon: 'diamond', color: 'mint' }], tabs: [{ id: 'fixture', spaceId: 'personal', url: origin, title: 'Login fixture', pinned: false, lastActive: 1 }], folders: [], favorites: [], history: [], activeSpaceId: 'personal', activeTabId: 'fixture', preferences: { theme: 'light', sidebarMode: 'fixed', sidebarSize: 'comfortable', restoreSession: true, searchEngine: 'google' } }));
-const executable = await realpath(resolve('native/build/Derivative.app/Contents/MacOS/Derivative'));
+const executable = await realpath(resolve(process.env.DERIVATIVE_NATIVE_APP || 'native/build/Derivative.app', 'Contents/MacOS/Derivative'));
 let app, logs = '', targets = [];
 const send = (action, values = {}) => command(driver, action, values);
 const list = () => fetch(`http://127.0.0.1:${port}/json/list`).then(r => r.json());
