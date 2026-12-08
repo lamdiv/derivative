@@ -146,6 +146,15 @@ struct SettingsView: View {
                     }
                 }.toggleStyle(.switch).controlSize(.small)
             }
+            group("Passwords") {
+                Text("Keep passwords in encrypted local storage for " + model.store.space.name + ".").font(.system(size: 11)).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button("Import passwords…") { model.browserImport.spaceID = model.store.state.activeSpaceId; model.settingsSection = "Import" }
+                        .accessibilityIdentifier("open-password-import")
+                    Button("Manage saved passwords…") { model.send("passwords", id: model.store.space.id) }
+                        .accessibilityIdentifier("open-password-manager")
+                }.buttonStyle(.bordered).controlSize(.small)
+            }
             group("Browsing data") {
                 Text("Stored on this Mac, with website sign-ins kept separate for each Space.").font(.system(size: 11)).foregroundStyle(.secondary)
                 HStack(spacing: 8) {

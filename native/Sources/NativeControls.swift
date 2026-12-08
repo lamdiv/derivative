@@ -18,6 +18,7 @@ struct BrowserDownload: Identifiable {
 @MainActor final class BrowserModel: ObservableObject {
     let store: BrowserStore
     let browserImport = BrowserImportModel()
+    let passwordImport = PasswordImportModel()
     private var subscription: AnyCancellable?
     @Published var expanded = false
     @Published var pinned = true

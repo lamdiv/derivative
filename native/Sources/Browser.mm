@@ -17,6 +17,8 @@
 #include "include/cef_command_line.h"
 #include "include/cef_parser.h"
 #include "include/cef_download_item.h"
+#include "include/cef_dialog_handler.h"
+#include "include/cef_devtools_message_observer.h"
 #include "include/cef_cookie.h"
 #include "include/cef_task.h"
 #include "include/wrapper/cef_helpers.h"
@@ -34,6 +36,13 @@ std::map<std::string, Page> pages;
 std::map<std::string, CefRefPtr<CefRequestContext>> contexts;
 __strong NSView* host;
 std::string selected, splitFirst, splitSecond;
+std::map<std::string, CefRefPtr<CefBrowser>> passwordManagers;
+std::set<std::string> pendingPasswordManagers;
+bool closingPasswordManagers = false;
+class PasswordManagerClient;
+std::map<std::string, PasswordManagerClient*> passwordManagerClients;
+struct PasswordImportJob { std::string token, path; std::vector<int> replace; bool continuation = false; };
+std::map<std::string, PasswordImportJob> passwordImportJobs;
 double splitRatio = 0.5;
 std::map<std::string, CefRefPtr<CefDownloadItemCallback>> downloads;
 std::set<std::string> readyDownloads, cancelDownloads;
@@ -96,6 +105,15 @@ void Publish(const std::string& id) {
 }
 void FinishIfClosed() {
   if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Close status: %zu pages, quitting=%d\n", pages.size(), quitting);
+  if (quitting && pages.empty() && (!passwordManagers.empty() || !pendingPasswordManagers.empty())) {
+    if (!closingPasswordManagers) {
+      closingPasswordManagers = true;
+      std::vector<CefRefPtr<CefBrowser>> closing;
+      for (const auto& [profile, browser] : passwordManagers) closing.push_back(browser);
+      for (auto browser : closing) browser->GetHost()->CloseBrowser(true);
+    }
+    return;
+  }
   if (quitting && pages.empty() && !exiting) {
     exiting = true;
     DerivativeFinishQuit();
@@ -290,6 +308,137 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   IMPLEMENT_REFCOUNTING(BrowserClient);
 };
 
+// Chromium's password WebUI requires Chrome style. Keep it separate from the
+// Alloy child views and share only the explicitly selected Space's context.
+class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
+    public CefRequestHandler, public CefDialogHandler, public CefDisplayHandler, public CefLoadHandler, public CefDevToolsMessageObserver {
+ public:
+  PasswordManagerClient(std::string profile, std::string name) : profile_(std::move(profile)), name_(std::move(name)) {}
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool) override {
+    if (!frame->IsMain()) return false;
+    CefURLParts parts;
+    return !CefParseURL(request->GetURL(), parts) || CefString(&parts.scheme) != "chrome" || CefString(&parts.host) != "password-manager";
+  }
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString&, WindowOpenDisposition, bool) override { return true; }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, WindowOpenDisposition, bool,
+      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override { return true; }
+  bool OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode mode, const CefString&, const CefString&,
+      const std::vector<CefString>&, const std::vector<CefString>&, const std::vector<CefString>&,
+      CefRefPtr<CefFileDialogCallback> callback) override {
+    auto found = passwordImportJobs.find(profile_);
+    if (mode == FILE_DIALOG_OPEN && found != passwordImportJobs.end() && !found->second.path.empty()) {
+      const auto path = found->second.path; found->second.path.clear();
+      callback->Continue({path}); return true;
+    }
+    // Normal management-window actions use Chromium's system file picker.
+    return false;
+  }
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+    pendingPasswordManagers.erase(profile_);
+    if (passwordManagers.count(profile_)) { browser->GetHost()->CloseBrowser(true); return; }
+    passwordManagers[profile_] = browser; passwordManagerClients[profile_] = this;
+    browser_ = browser; observer_ = browser->GetHost()->AddDevToolsMessageObserver(this);
+    if (quitting) browser->GetHost()->CloseBrowser(true);
+  }
+  void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString&) override {
+    NSView* view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(browser->GetHost()->GetWindowHandle());
+    view.window.title = [NSString stringWithFormat:@"Passwords — %s — Derivative", name_.c_str()];
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+    auto found = passwordManagers.find(profile_);
+    if (found != passwordManagers.end() && found->second->GetIdentifier() == browser->GetIdentifier()) {
+      FinishImport(nullptr); passwordManagers.erase(found); passwordManagerClients.erase(profile_);
+      observer_ = nullptr; browser_ = nullptr;
+    }
+    FinishIfClosed();
+  }
+  void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
+    if (frame->IsMain()) { ready_ = true; StartImport(); }
+  }
+  void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode code, const CefString&, const CefString&) override {
+    if (frame->IsMain() && code != ERR_ABORTED) FinishImport(nullptr);
+  }
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus, int, const CefString&) override {
+    ready_ = false; FinishImport(nullptr); browser->GetHost()->CloseBrowser(true);
+  }
+  void OnDevToolsAgentDetached(CefRefPtr<CefBrowser>) override { if (running_) FinishImport(nullptr); }
+  void StartImport() {
+    if (!ready_ || running_ || !browser_ || !passwordImportJobs.count(profile_)) return;
+    const auto& job = passwordImportJobs.at(profile_);
+    auto frame = browser_->GetMainFrame(); CefURLParts parts;
+    if (!frame || !CefParseURL(frame->GetURL(), parts) || CefString(&parts.scheme) != "chrome" || CefString(&parts.host) != "password-manager") { FinishImport(nullptr); return; }
+    std::string call = "chrome.passwordsPrivate.importPasswords('DEVICE')";
+    if (job.continuation) {
+      auto ids = CefListValue::Create(); ids->SetSize(job.replace.size());
+      for (size_t i = 0; i < job.replace.size(); ++i) {
+        if (!conflicts_.count(job.replace[i])) { FinishImport(nullptr); return; }
+        ids->SetInt(i, job.replace[i]);
+      }
+      auto value = CefValue::Create(); value->SetList(ids);
+      call = "chrome.passwordsPrivate.continueImport(" + CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString() + ")";
+    }
+    // Only a fixed operation runs in the isolated, trusted password WebUI.
+    // Strip passwords in that renderer before returning any result to native UI.
+    const std::string expression = "(async()=>{try{const r=await " + call + ";const safe={status:r.status,numberImported:r.numberImported,displayedEntries:r.displayedEntries.map(e=>({id:e.id,url:(()=>{try{return new URL(e.url).origin}catch{return ''}})(),username:e.username,status:e.status}))};if(r.status!=='CONFLICTS'&&chrome.passwordsPrivate.resetImporter){try{await chrome.passwordsPrivate.resetImporter(false)}catch{}}return safe;}catch{return {status:'UNKNOWN_ERROR',numberImported:0,displayedEntries:[]};}})()";
+    auto params = CefDictionaryValue::Create(); params->SetString("expression", expression);
+    params->SetBool("awaitPromise", true); params->SetBool("returnByValue", true); params->SetBool("userGesture", true);
+    running_ = true; message_ = browser_->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+    if (!message_) FinishImport(nullptr);
+  }
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int message_id, bool success, const void* bytes, size_t size) override {
+    if (!running_ || message_id != message_) return;
+    auto parsed = success ? CefParseJSON(CefString(static_cast<const char*>(bytes), size), JSON_PARSER_RFC) : nullptr;
+    auto object = parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary() : nullptr;
+    auto result = object ? object->GetDictionary("result") : nullptr;
+    auto value = result ? result->GetDictionary("value") : nullptr;
+    FinishImport(value);
+  }
+ private:
+  void FinishImport(CefRefPtr<CefDictionaryValue> result) {
+    running_ = false; message_ = 0;
+    auto job = passwordImportJobs.find(profile_); if (job == passwordImportJobs.end()) return;
+    auto safe = CefDictionaryValue::Create();
+    safe->SetString("status", result ? result->GetString("status") : "UNKNOWN_ERROR");
+    auto integer = [](CefRefPtr<CefDictionaryValue> value, const char* key) -> int {
+      if (!value) return -1;
+      if (value->GetType(key) == VTYPE_INT) return value->GetInt(key);
+      if (value->GetType(key) != VTYPE_DOUBLE) return -1;
+      const double number = value->GetDouble(key);
+      return std::isfinite(number) && std::floor(number) == number && number >= 0 && number <= 2147483647.0 ? static_cast<int>(number) : -1;
+    };
+    safe->SetInt("numberImported", std::max(0, integer(result, "numberImported")));
+    auto entries = CefListValue::Create(); auto input = result ? result->GetList("displayedEntries") : nullptr;
+    conflicts_.clear();
+    for (size_t i = 0; input && i < input->GetSize() && i < 5000; ++i) {
+      auto item = input->GetDictionary(i); if (!item) continue;
+      auto entry = CefDictionaryValue::Create(); const int id = integer(item, "id"); if (id < 0) continue;
+      const auto status = item->GetString("status").ToString();
+      entry->SetInt("id", id); entry->SetString("url", item->GetString("url"));
+      entry->SetString("username", item->GetString("username")); entry->SetString("status", status);
+      entries->SetDictionary(entries->GetSize(), entry);
+      // Current Chromium marks parse-valid conflict rows VALID; the overall
+      // CONFLICTS status identifies the replacement-decision phase.
+      if (result->GetString("status") == "CONFLICTS" && (status == "VALID" || status == "CONFLICT_PROFILE" || status == "CONFLICT_ACCOUNT")) conflicts_.insert(id);
+    }
+    safe->SetList("displayedEntries", entries); auto value = CefValue::Create(); value->SetDictionary(safe);
+    const auto token = job->second.token; passwordImportJobs.erase(job);
+    const auto json = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
+    DerivativePasswordImportResult(token.c_str(), json.c_str());
+  }
+  const std::string profile_, name_;
+  bool ready_ = false, running_ = false;
+  int message_ = 0;
+  std::set<int> conflicts_;
+  CefRefPtr<CefBrowser> browser_;
+  CefRefPtr<CefRegistration> observer_;
+  IMPLEMENT_REFCOUNTING(PasswordManagerClient);
+};
+
 class BrowserApp final : public CefApp, public CefBrowserProcessHandler {
  public:
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
@@ -459,6 +608,49 @@ extern "C" bool DerivativeTestContextCommand(int command) {
   bool offered = false; for (const auto& item : lastMenuItems) if (item.first == command) offered = true;
   return offered && ExecuteWebMenu(found->second.browser, lastMenuTarget, command);
 }
+
+bool OpenPasswords(const char* space, const char* name, bool hidden) {
+  CEF_REQUIRE_UI_THREAD();
+  if (quitting) return false;
+  const std::string profile(space);
+  auto context = Context(profile); if (!context) return false;
+  if (auto found = passwordManagers.find(profile); found != passwordManagers.end()) {
+    NSView* view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(found->second->GetHost()->GetWindowHandle());
+    if (!hidden && !getenv("DERIVATIVE_NATIVE_AUTOMATED")) [view.window makeKeyAndOrderFront:nil];
+    return true;
+  }
+  if (!pendingPasswordManagers.insert(profile).second) return true;
+  CefWindowInfo info; info.runtime_style = CEF_RUNTIME_STYLE_CHROME;
+  info.hidden = hidden || getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
+  CefBrowserSettings settings;
+  if (!CefBrowserHost::CreateBrowser(info, new PasswordManagerClient(profile, name), "chrome://password-manager/passwords", settings, nullptr, context)) {
+    pendingPasswordManagers.erase(profile); return false;
+  }
+  return true;
+}
+extern "C" bool DerivativeOpenPasswords(const char* space, const char* name) { return OpenPasswords(space, name, false); }
+extern "C" bool DerivativeImportPasswords(const char* space, const char* name, const char* path, const char* token) {
+  const std::string profile(space);
+  if (passwordImportJobs.count(profile) || quitting || !path || !*path) return false;
+  passwordImportJobs[profile] = {token, path, {}, false};
+  if (!OpenPasswords(space, name, true)) { passwordImportJobs.erase(profile); return false; }
+  if (passwordManagerClients.count(profile)) passwordManagerClients.at(profile)->StartImport();
+  return true;
+}
+extern "C" bool DerivativeContinuePasswordImport(const char* space, const char* selected, const char* token) {
+  const std::string profile(space);
+  if (passwordImportJobs.count(profile) || !passwordManagerClients.count(profile) || quitting) return false;
+  auto value = CefParseJSON(selected, JSON_PARSER_RFC);
+  if (!value || value->GetType() != VTYPE_LIST) return false;
+  std::vector<int> ids; const auto list = value->GetList();
+  for (size_t i = 0; i < list->GetSize() && i < 5000; ++i) {
+    if (list->GetType(i) != VTYPE_INT) return false;
+    ids.push_back(list->GetInt(i));
+  }
+  passwordImportJobs[profile] = {token, "", ids, true};
+  passwordManagerClients.at(profile)->StartImport(); return true;
+}
+extern "C" int DerivativePasswordWindowCount() { return static_cast<int>(passwordManagers.size() + pendingPasswordManagers.size()); }
 
 extern "C" bool DerivativeHasDevTools() { auto browser = Active(); return browser && browser->GetHost()->HasDevTools(); }
 extern "C" void DerivativeCloseDevTools() { if (auto browser = Active()) browser->GetHost()->CloseDevTools(); }

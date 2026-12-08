@@ -108,9 +108,9 @@ struct ImportSettingsView: View {
                 Text("Keeps the 2,000 most recent pages across your existing and imported history. History appears in search across Spaces.")
                     .font(.system(size: 10)).foregroundStyle(.secondary)
                 Divider().opacity(0.2)
-                Picker("Bookmarks destination", selection: $importer.spaceID) {
+                Picker("Destination Space", selection: $importer.spaceID) {
                     ForEach(model.store.state.spaces) { space in Text(space.name).tag(space.id) }
-                }.controlSize(.small)
+                }.controlSize(.small).disabled(model.passwordImport.busy || !model.passwordImport.conflicts.isEmpty)
             }.toggleStyle(.checkbox).importCard(model)
             if let preview = importer.preview {
                 VStack(alignment: .leading, spacing: 10) {
@@ -121,8 +121,11 @@ struct ImportSettingsView: View {
                     }
                     ForEach(preview.warnings, id: \.self) { warning in Text(warning).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
                     if !preview.bookmarks.isEmpty || !preview.history.isEmpty {
-                        Button("Import into Derivative") { importer.commit(to: model.store) }
+                        Button(preview.unavailable.isEmpty ? "Import into Derivative" : "Import available data") { importer.commit(to: model.store) }
                             .buttonStyle(.borderedProminent).tint(model.accent).controlSize(.small).accessibilityIdentifier("import-confirm")
+                    }
+                    if !preview.unavailable.isEmpty {
+                        Button("Try reading again") { importer.load() }.buttonStyle(.bordered).controlSize(.small)
                     }
                     Text("Existing tabs and favorites are kept. Duplicate bookmark URLs in the destination Space are skipped. Imported pages load when you open them.").font(.system(size: 10)).foregroundStyle(.secondary)
                 }.importCard(model)
@@ -135,7 +138,8 @@ struct ImportSettingsView: View {
                     if importer.busy { ProgressView().controlSize(.small); Text("Reading selected data…").font(.system(size: 11)).foregroundStyle(.secondary) }
                 }
             }
-            Text("Everything stays on this Mac. Passwords, cookies, payment details, extensions, and sign-ins aren't imported. Derivative never changes the source browser's data.")
+            PasswordImportCard(model: model, destination: importer.spaceID)
+            Text("Bookmark and history import stays on this Mac. Cookies, payment details, extensions, and sign-ins aren't imported. Derivative never changes the source browser's data.")
                 .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .disabled(importer.busy)

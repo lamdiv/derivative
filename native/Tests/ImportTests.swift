@@ -72,12 +72,28 @@ import SQLite3
         let firefoxData = try BrowserImporter.load(BrowserImporter.profile(at: firefox), options: BrowserImportOptions())
         assert(firefoxData.bookmarks.count == 1 && firefoxData.bookmarks[0].folders == ["Bookmarks Menu", "Read"])
         assert(firefoxData.history.count == 1 && abs(firefoxData.history[0].visitedAt - now) < 0.01)
-        // A broken selected data type must fail the preview instead of silently importing half.
+        // A history-only import must report corrupt input rather than silently succeeding.
         // Existing connection still owns the WAL; test corruption with a separate database path.
         let broken = root.appendingPathComponent("broken")
         try FileManager.default.createDirectory(at: broken, withIntermediateDirectories: true)
         try Data("not SQLite".utf8).write(to: broken.appendingPathComponent("History"))
         do { _ = try BrowserImporter.load(BrowserImportSource(name: "Broken", location: broken, kind: .chromium), options: BrowserImportOptions(bookmarks: false, history: true)); assertionFailure("Reject corrupt history") } catch { }
+        // Chromium can hold an exclusive history lock for its entire session.
+        // Preview must keep readable bookmarks and explain how to retry history.
+        let locked = root.appendingPathComponent("locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: true)
+        try bookmarkBytes.write(to: locked.appendingPathComponent("Bookmarks"))
+        var lockedDB: OpaquePointer?
+        assert(sqlite3_open(locked.appendingPathComponent("History").path, &lockedDB) == SQLITE_OK)
+        sql(lockedDB, "CREATE TABLE urls(url TEXT, title TEXT, last_visit_time INTEGER); INSERT INTO urls VALUES ('https://locked.test/', 'Locked', 13400000000000000); PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;")
+        let partial = try BrowserImporter.load(BrowserImporter.profile(at: locked), options: BrowserImportOptions())
+        assert(partial.bookmarks.count == 2 && partial.history.isEmpty && partial.unavailable == ["Browsing history"])
+        assert(partial.warnings.contains { $0.contains("locked") && $0.contains("⌘Q") })
+        do { _ = try BrowserImporter.load(BrowserImporter.profile(at: locked), options: BrowserImportOptions(bookmarks: false, history: true)); assertionFailure("History-only preview must report the lock") }
+        catch { assert(error.localizedDescription.contains("locked")) }
+        sql(lockedDB, "COMMIT"); sqlite3_close(lockedDB)
+        let unlocked = try BrowserImporter.load(BrowserImporter.profile(at: locked), options: BrowserImportOptions())
+        assert(unlocked.history.count == 1 && unlocked.unavailable.isEmpty, "Retry after browser quit; accept history without optional hidden column")
         let store = BrowserStore(directory: root.appendingPathComponent("destination"))
         let active = store.open("https://keep.test/")!
         let oldFavorites = store.state.favorites

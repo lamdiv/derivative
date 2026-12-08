@@ -10,6 +10,7 @@ struct BrowserImportData {
     var bookmarks: [ImportBookmark] = []
     var history: [BrowserHistory] = []
     var warnings: [String] = []
+    var unavailable: [String] = []
 }
 struct BrowserImportOptions {
     var bookmarks = true
@@ -82,25 +83,38 @@ enum BrowserImporter {
         try Task.checkCancellation()
         guard options.bookmarks || options.history else { throw BrowserImportError.message("Choose at least one type of data to import.") }
         var result = BrowserImportData()
+        var failures: [String] = []
+        func attempt(_ category: String, _ read: () throws -> Void) throws {
+            do { try read() }
+            catch is CancellationError { throw CancellationError() }
+            catch {
+                result.unavailable.append(category)
+                failures.append(category + ": " + error.localizedDescription)
+            }
+        }
         if source.kind == .html {
             guard options.bookmarks else { throw BrowserImportError.message("HTML exports contain bookmarks only.") }
             result.bookmarks = try htmlBookmarks(read(source.location))
         } else if source.kind == .firefox {
             let database = try ImportDatabase(source.location.appendingPathComponent("places.sqlite"))
-            if options.bookmarks { result.bookmarks = try firefoxBookmarks(database) }
-            if options.history { result.history = try history(database, firefox: true) }
+            if options.bookmarks { try attempt("Bookmarks") { result.bookmarks = try firefoxBookmarks(database) } }
+            if options.history { try attempt("Browsing history") { result.history = try history(database, firefox: true) } }
         } else {
             if options.bookmarks {
                 let file = source.location.appendingPathComponent("Bookmarks")
-                if isFile(file) { result.bookmarks = try chromiumBookmarks(read(file)) }
+                if isFile(file) { try attempt("Bookmarks") { result.bookmarks = try chromiumBookmarks(read(file)) } }
                 else { result.warnings.append("No bookmark file was found in this profile. Arc Spaces and pinned tabs aren't included in its Chromium bookmark file; use an HTML export if available.") }
             }
             if options.history {
                 let file = source.location.appendingPathComponent("History")
-                if isFile(file) { result.history = try history(ImportDatabase(file), firefox: false) }
+                if isFile(file) { try attempt("Browsing history") { result.history = try history(ImportDatabase(file), firefox: false) } }
                 else { result.warnings.append("No browsing history was found in this profile.") }
             }
         }
+        if !failures.isEmpty && result.bookmarks.isEmpty && result.history.isEmpty {
+            throw BrowserImportError.message(source.name + " — " + failures.joined(separator: "\n"))
+        }
+        result.warnings += failures.map { "Not included in this preview — " + $0 }
         if result.bookmarks.count > bookmarkLimit { throw BrowserImportError.message("This collection has more than 5,000 bookmarks. Export a smaller collection and try again.") }
         return result
     }
@@ -133,9 +147,12 @@ enum BrowserImporter {
     }
     static func history(_ database: ImportDatabase, firefox: Bool) throws -> [BrowserHistory] {
         // Chromium timestamps are microseconds since 1601; Firefox uses Unix microseconds.
+        let table = firefox ? "moz_places" : "urls"
+        let columns = try database.rows("PRAGMA table_info(" + table + ")").compactMap { $0.count > 1 ? $0[1] : nil }
+        let hidden = columns.contains("hidden") ? " AND hidden = 0" : ""
         let query = firefox
-          ? "SELECT substr(url, 1, 16385), substr(COALESCE(title, ''), 1, 500), last_visit_date / 1000000.0 FROM moz_places WHERE last_visit_date > 0 AND hidden = 0 ORDER BY last_visit_date DESC LIMIT 2000"
-          : "SELECT substr(url, 1, 16385), substr(COALESCE(title, ''), 1, 500), last_visit_time / 1000000.0 - 11644473600 FROM urls WHERE last_visit_time > 0 AND hidden = 0 ORDER BY last_visit_time DESC LIMIT 2000"
+          ? "SELECT substr(url, 1, 16385), substr(COALESCE(title, ''), 1, 500), last_visit_date / 1000000.0 FROM moz_places WHERE last_visit_date > 0" + hidden + " ORDER BY last_visit_date DESC LIMIT 2000"
+          : "SELECT substr(url, 1, 16385), substr(COALESCE(title, ''), 1, 500), last_visit_time / 1000000.0 - 11644473600 FROM urls WHERE last_visit_time > 0" + hidden + " ORDER BY last_visit_time DESC LIMIT 2000"
         return try database.rows(query).compactMap { row in
             guard row.count == 3, safeURL(row[0]), let time = Double(row[2]), time.isFinite, time > 0, time <= Date().timeIntervalSince1970 + 86400 else { return nil }
             return BrowserHistory(url: row[0], title: cleanTitle(row[1], url: row[0]), visitedAt: time)
@@ -245,24 +262,28 @@ final class ImportDatabase {
         var original: OpaquePointer?
         defer { sqlite3_close(original) }
         do {
-            guard sqlite3_open_v2(source.path, &original, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else { throw Self.unavailable }
+            guard sqlite3_open_v2(source.path, &original, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else { throw Self.failure(original) }
             sqlite3_busy_timeout(original, 250)
             sqlite3_limit(original, SQLITE_LIMIT_LENGTH, 1024 * 1024)
             let snapshot = directory.appendingPathComponent("snapshot.sqlite")
             guard sqlite3_open_v2(snapshot.path, &database, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE | SQLITE_OPEN_NOMUTEX, nil) == SQLITE_OK else { throw Self.unavailable }
-            guard let backup = sqlite3_backup_init(database, "main", original, "main") else { throw Self.unavailable }
+            guard let backup = sqlite3_backup_init(database, "main", original, "main") else { throw Self.failure(database) }
             let deadline = Date().addingTimeInterval(10)
+            let lockDeadline = Date().addingTimeInterval(1)
             var status: Int32 = SQLITE_OK
             repeat {
                 if Task.isCancelled || Date() > deadline { break }
                 status = sqlite3_backup_step(backup, 128)
                 let snapshotSize = (try? FileManager.default.attributesOfItem(atPath: snapshot.path)[.size] as? NSNumber)?.int64Value ?? 0
                 if snapshotSize > 512 * 1024 * 1024 { status = SQLITE_TOOBIG; break }
-                if status == SQLITE_BUSY || status == SQLITE_LOCKED { Thread.sleep(forTimeInterval: 0.025) }
+                if status == SQLITE_BUSY || status == SQLITE_LOCKED {
+                    if Date() > lockDeadline { break }
+                    Thread.sleep(forTimeInterval: 0.025)
+                }
             } while status == SQLITE_OK || status == SQLITE_BUSY || status == SQLITE_LOCKED
             let finish = sqlite3_backup_finish(backup)
             try Task.checkCancellation()
-            guard status == SQLITE_DONE && finish == SQLITE_OK else { throw Self.unavailable }
+            guard status == SQLITE_DONE && finish == SQLITE_OK else { throw Self.failure(database, code: status == SQLITE_OK ? SQLITE_BUSY : status) }
             sqlite3_exec(database, "PRAGMA trusted_schema=OFF; PRAGMA query_only=ON;", nil, nil, nil)
         } catch {
             sqlite3_close(database); database = nil
@@ -271,10 +292,22 @@ final class ImportDatabase {
         }
     }
     deinit { sqlite3_close(database); try? FileManager.default.removeItem(at: directory) }
-    static var unavailable: BrowserImportError { .message("Couldn't read the browser database. Quit the source browser and try again, or use an exported bookmarks HTML file. If macOS denied access, choose the profile folder manually.") }
+    static var unavailable: BrowserImportError { .message("The history database couldn't be opened. Choose the profile folder manually if macOS denied access, or use a bookmarks HTML export.") }
+    static func failure(_ database: OpaquePointer?, code: Int32? = nil) -> BrowserImportError {
+        switch (code ?? sqlite3_errcode(database)) & 0xff {
+        case SQLITE_BUSY, SQLITE_LOCKED:
+            return .message("The source browser has locked its history database. Quit that browser completely (⌘Q), then try reading again. Bookmarks can still be imported separately.")
+        case SQLITE_CANTOPEN, SQLITE_PERM, SQLITE_AUTH, SQLITE_READONLY:
+            return .message("macOS couldn't grant access to this browser database. Choose its profile folder manually and try again, or use a bookmarks HTML export.")
+        case SQLITE_CORRUPT, SQLITE_NOTADB:
+            return .message("This isn't a readable SQLite browser database. Use a bookmarks HTML export from the source browser instead.")
+        default:
+            return .message("This browser's history format couldn't be read. Bookmarks can still be imported separately using an HTML export.")
+        }
+    }
     func rows(_ sql: String) throws -> [[String]] {
         var statement: OpaquePointer?
-        guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else { throw Self.unavailable }
+        guard sqlite3_prepare_v2(database, sql, -1, &statement, nil) == SQLITE_OK else { throw Self.failure(database) }
         defer { sqlite3_finalize(statement) }
         var result: [[String]] = [], status = sqlite3_step(statement)
         while status == SQLITE_ROW {
@@ -282,7 +315,7 @@ final class ImportDatabase {
             result.append((0..<sqlite3_column_count(statement)).map { index in sqlite3_column_text(statement, index).map { String(cString: $0) } ?? "" })
             status = sqlite3_step(statement)
         }
-        guard status == SQLITE_DONE else { throw Self.unavailable }
+        guard status == SQLITE_DONE else { throw Self.failure(database, code: status) }
         return result
     }
 }

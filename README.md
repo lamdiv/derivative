@@ -37,6 +37,7 @@ Music: “Bossa Antigua” by Kevin MacLeod, licensed under CC BY 4.0. [Soundtra
 | **Your favorite places** | Up to 12 favorites per Space. Open favorites have a border; right-click to close their tab while keeping the saved tile. |
 | **A quieter sidebar** | Put it on the left or right. Keep it fixed, floating, or hidden, and drag its inner edge to resize. |
 | **Search, one shortcut away** | Press **⌘T**, type, and confirm. A new tab opens when you're ready. |
+| **Passwords, carried over** | In source builds, import password CSVs through native settings, choose how to handle duplicates, and keep credentials separate for each Space. |
 | **Bring your bookmarks** | In source builds, Settings → Import brings over bookmarks and history from browser profiles or exported bookmark HTML. |
 | **Tabs that stay tidy** | Pin tabs, make folders, or clear Today while keeping pinned tabs and favorites. |
 | **Two pages together** | Drag one tab onto another for a live, resizable split view. |
@@ -89,7 +90,7 @@ Website permission prompts identify the requesting site. A granted permission ma
 
 ## Still taking shape
 
-Derivative is an early project built around one main window. Extensions, password management, sync, automatic updates, and private browsing are not implemented yet.
+Derivative is an early project built around one main window. Extensions, sync, automatic updates, and private browsing are not implemented yet. The published preview has no password manager; source builds now include local password management and CSV import. Automatic save/update prompts across websites still need broader testing.
 
 The default engine plays **WebM/VP9/Opus**. **H.264/AAC and MP4 streaming are not enabled**, so many MP4 videos and some YouTube livestreams will not play. Codec-enabled Chromium is a separate build that has not been completed. Some sign-in and media services also need further testing. See [media compatibility](native/README.md#video-compatibility-and-engine-builds) for details.
 
