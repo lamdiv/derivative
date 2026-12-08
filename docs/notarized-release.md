@@ -1,13 +1,11 @@
-# Derivative 0.1.0-preview.7
+# Derivative 0.1.0-preview.8
 
 A signed and Apple-notarized preview for Apple Silicon Macs running macOS 14 or later.
 
 ## New in this preview
 
-- Cleaner browser chrome with soft neutral surfaces, subtle pastel Space accents, quieter borders, and simpler favorite highlights in light and dark themes.
-- More responsive ⌘T and new-tab search: native text editing updates immediately, suggestion matching runs in the background, and favicon decoding stays off the UI thread.
-- Result lists scroll for keyboard navigation without moving underneath a hovering pointer. Enter uses the current text even when a suggestion update is pending.
-- Safer reuse of the pinned updater framework during concurrent builds.
+- Restore Chromium's default browser identification instead of replacing its product/version with `Derivative/0.1`. This addresses a compatibility problem with sites that recognize Chromium by this token.
+- Verify that HTTP User-Agent headers, JavaScript browser identification, and Chromium client hints agree with the actual bundled engine.
 
 ## Install or update
 
@@ -22,6 +20,8 @@ The ZIP is an alternative to the DMG. `SHA256SUMS` verifies the DMG, ZIP, and `b
 Arc's native Spaces and pinned tabs are not read from its proprietary sidebar format; use a bookmarks HTML export for those saved links where available. Cookies, website sign-ins, payment details, extensions, and passkeys are not transferred by these import flows. Exported password CSV files contain readable passwords: remove the export after checking the import.
 
 ## Verification and limits
+
+Browser identification is tested against a local fixture without signing into external accounts. X sign-in still needs user verification; this update cannot clear an existing account or network restriction.
 
 Replacing an existing password may request Touch ID or your Mac password. This security check is retained. Unattended release verification covers new-password import and keeping existing conflicts; protected replacement requires a separate interactive authentication check.
 
