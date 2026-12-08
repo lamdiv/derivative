@@ -146,6 +146,7 @@ struct SettingsView: View {
                     }
                 }.toggleStyle(.switch).controlSize(.small)
             }
+            group("Updates") { BrowserUpdateSettings() }
             group("Passwords") {
                 Text("Keep passwords in encrypted local storage for " + model.store.space.name + ".").font(.system(size: 11)).foregroundStyle(.secondary)
                 HStack(spacing: 8) {

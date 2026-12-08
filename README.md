@@ -6,8 +6,8 @@
 <p align="center">A little space for a curious internet.</p>
 <p align="center"><strong>A native macOS browser, powered by Chromium.</strong><br />Inspired by the little things that made Arc feel like home.</p>
 <p align="center">
-  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v0.1.0-preview.5/Derivative-0.1.0-preview.5-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
-  Apple Silicon · macOS 14+ · v0.1.0-preview.5 · Signed &amp; notarized preview
+  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v0.1.0-preview.6/Derivative-0.1.0-preview.6-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
+  Apple Silicon · macOS 14+ · v0.1.0-preview.6 · Signed &amp; notarized preview
 </p>
 <p align="center">
   <a href="#get-started">Get started</a> ·
@@ -47,7 +47,7 @@ The interface is built with **SwiftUI and AppKit**. Websites run in **Chromium t
 
 ## Get started
 
-**[Download the macOS preview (.dmg)](https://github.com/lamdiv/derivative/releases/download/v0.1.0-preview.5/Derivative-0.1.0-preview.5-macos-arm64.dmg)** for Apple Silicon, macOS 14 or later. Open the DMG and drag **Derivative** to **Applications**. Find the ZIP alternative, SHA-256 checksums, and release notes on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v0.1.0-preview.5)**.
+**[Download the macOS preview (.dmg)](https://github.com/lamdiv/derivative/releases/download/v0.1.0-preview.6/Derivative-0.1.0-preview.6-macos-arm64.dmg)** for Apple Silicon, macOS 14 or later. Open the DMG and drag **Derivative** to **Applications**. Find the ZIP alternative, SHA-256 checksums, and release notes on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v0.1.0-preview.6)**.
 
 The current preview is **Developer ID signed and notarized by Apple**, with notarization tickets attached to the app and DMG. macOS may still show its normal downloaded-app confirmation. The older v0.1.0-preview.1 release remains unnotarized. Automatic updates are not available yet; download new versions from Releases.
 
@@ -90,7 +90,7 @@ Website permission prompts identify the requesting site. A granted permission ma
 
 ## Still taking shape
 
-Derivative is an early project built around one main window. Extensions, sync, automatic updates, and private browsing are not implemented yet. Local password management and CSV import are available. Automatic save/update prompts across websites still need broader testing.
+Derivative is an early project built around one main window. Extensions, sync, and private browsing are not implemented yet. In-app updates are available through **Derivative → Check for Updates…**, with automatic checking and installation preferences in Settings → General. Preview.5 and earlier need one manual installation of preview.6 to enable updates. Local password management and CSV import are available. Automatic save/update prompts across websites still need broader testing.
 
 The default engine plays **WebM/VP9/Opus**. **H.264/AAC and MP4 streaming are not enabled**, so many MP4 videos and some YouTube livestreams will not play. Codec-enabled Chromium is a separate build that has not been completed. Some sign-in and media services also need further testing. See [media compatibility](native/README.md#video-compatibility-and-engine-builds) for details.
 

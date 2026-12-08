@@ -23,7 +23,7 @@ def run(*args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--version', default='0.1.0-preview.1')
+    parser.add_argument('--version', default=json.loads((ROOT / 'native/release.json').read_text())['version'])
     parser.add_argument('--skip-build', action='store_true')
     parser.add_argument('--identity', help='Developer ID Application name or SHA-1 fingerprint')
     parser.add_argument('--notary-profile', help='Existing notarytool Keychain profile; never a password')
@@ -38,7 +38,7 @@ def main():
     if signed:
         changed = subprocess.check_output([
             'git', 'status', '--porcelain', '--untracked-files=normal', '--',
-            'native/Sources', 'native/scripts', 'native/cef.lock.json', 'assets/icon.icns',
+            'native/Sources', 'native/scripts', 'native/cef.lock.json', 'native/sparkle.lock.json', 'native/release.json', 'assets/icon.icns',
         ], cwd=ROOT, text=True)
         if changed.strip():
             raise RuntimeError('Commit release input changes before signing so the source manifest identifies the exact build.')
@@ -68,7 +68,7 @@ def main():
             run('python3', 'native/scripts/build.py')
         app = (ROOT / 'native/build/Derivative.app').resolve(strict=True)
         info = plistlib.loads((app / 'Contents/Info.plist').read_bytes())
-        if info['CFBundleShortVersionString'] != args.version.split('-')[0]:
+        if info['CFBundleShortVersionString'] != args.version:
             raise RuntimeError('Release version does not match app version')
         for bundle_info in app.rglob('Info.plist'):
             if 'LSEnvironment' in plistlib.loads(bundle_info.read_bytes()):

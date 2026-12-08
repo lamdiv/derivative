@@ -60,6 +60,20 @@ class DistributionTests(unittest.TestCase):
             self.assertEqual(plan[-1], (app.resolve(), 'app'))
             self.assertFalse(any('disable-library-validation' in key or 'get-task-allow' in key
                                  for values in signing.ENTITLEMENTS.values() for key in values))
+            sparkle = frameworks / 'Sparkle.framework/Versions/B'
+            sparkle.mkdir(parents=True)
+            (sparkle / 'Sparkle').write_bytes(bytes.fromhex('cffaedfe'))
+            (sparkle / 'Autoupdate').write_bytes(bytes.fromhex('cffaedfe'))
+            (sparkle.parent.parent / 'Sparkle').symlink_to('Versions/B/Sparkle')
+            for component in ('Updater.app', 'XPCServices/Downloader.xpc', 'XPCServices/Installer.xpc'):
+                bundle = sparkle / component
+                executable = bundle / 'Contents/MacOS/tool'
+                executable.parent.mkdir(parents=True)
+                executable.write_bytes(bytes.fromhex('cffaedfe'))
+                (bundle / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable': 'tool'}))
+            plan = signing.signing_plan(app)
+            self.assertEqual(sum('Sparkle.framework' in str(path) for path, _ in plan), 5)
+            self.assertTrue(all(kind == 'helper' for path, kind in plan if path.name in ('Autoupdate', 'Updater.app', 'Downloader.xpc', 'Installer.xpc')))
             (app / 'Contents/Resources').mkdir()
             (app / 'Contents/Resources/unexpected-tool').write_bytes(bytes.fromhex('cffaedfe'))
             with self.assertRaisesRegex(RuntimeError, 'missing from signing inventory'):
