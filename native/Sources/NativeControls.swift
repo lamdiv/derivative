@@ -17,6 +17,7 @@ struct BrowserDownload: Identifiable {
 }
 @MainActor final class BrowserModel: ObservableObject {
     let store: BrowserStore
+    let browserImport = BrowserImportModel()
     private var subscription: AnyCancellable?
     @Published var expanded = false
     @Published var pinned = true
@@ -91,14 +92,16 @@ struct SiteIcon: View {
     let url: String
     let title: String
     var size: CGFloat = 16
+    var allowsNetwork = true
     @SidebarRowState<NSImage?> private var icon = nil
     var body: some View {
         Group {
             if let icon { Image(nsImage: icon).resizable().scaledToFit() }
             else { Text(String(title.prefix(1)).uppercased()).font(.system(size: size*0.7, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4)) }
         }.frame(width: size, height: size).accessibilityHidden(true)
-            .task(id: url) {
+            .task(id: "\(allowsNetwork):\(url)") {
                 icon = nil
+                guard allowsNetwork else { return }
                 let loaded = await FaviconLoader.shared.image(for: url)
                 if !Task.isCancelled { icon = loaded }
             }
@@ -303,7 +306,7 @@ struct FolderRow: View {
     @SidebarRowState<Bool> private var hovered = false
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Button { model.store.toggleFolder(folder.id) } label: { HStack(spacing: 8) { Image(systemName: folder.collapsed ? "chevron.right" : "chevron.down").font(.system(size: 9)); Image(systemName: folder.collapsed ? "folder" : "folder.fill"); Text(folder.name); Spacer() }.font(.system(size: 12)).padding(9).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
+            Button { model.store.toggleFolder(folder.id) } label: { HStack(spacing: 8) { Image(systemName: folder.collapsed ? "chevron.right" : "chevron.down").font(.system(size: 9)); Image(systemName: folder.collapsed ? "folder" : "folder.fill"); Text(folder.name).lineLimit(1).help(folder.name); Spacer() }.font(.system(size: 12)).padding(9).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }
                 .buttonStyle(SidebarImmediateButtonStyle())
                 .sidebarItemGlass(model, radius: 9, hovered: hovered).onHover { hovered = $0 }
                 .onDrag { model.provider("folder:"+folder.id) }
@@ -452,11 +455,12 @@ private struct SidebarLayoutProbe: NSViewRepresentable {
 }
 struct SearchSuggestion: Identifiable {
     var id: String, title: String, detail: String, url: String, kind: String
+    var loadsIcon = true
 }
 @MainActor func nativeSuggestions(_ query: String, store: BrowserStore) -> [SearchSuggestion] {
     let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
     func matches(_ title: String, _ url: String) -> Bool { q.isEmpty || (title+" "+url).localizedCaseInsensitiveContains(q) }
-    var results = store.currentTabs.filter { matches($0.title, $0.url) }.sorted { $0.lastActive > $1.lastActive }.prefix(5).map { SearchSuggestion(id: $0.id, title: $0.title, detail: ($0.id == store.state.activeTabId ? "Current tab" : "Switch to tab")+" · "+$0.url, url: $0.url, kind: "tab") }
+    var results = store.currentTabs.filter { matches($0.title, $0.url) }.sorted { $0.lastActive > $1.lastActive }.prefix(5).map { SearchSuggestion(id: $0.id, title: $0.title, detail: ($0.id == store.state.activeTabId ? "Current tab" : "Switch to tab")+" · "+$0.url, url: $0.url, kind: "tab", loadsIcon: $0.lastActive > 0) }
     let urls = Set(results.map(\.url))
     if store.active != nil || !q.isEmpty { results += store.state.history.filter { !urls.contains($0.url) && matches($0.title, $0.url) }.prefix(4).map { SearchSuggestion(id: "history:"+$0.url, title: $0.title, detail: "History · "+$0.url, url: $0.url, kind: "history") } }
     if !q.isEmpty, let url = SavedBrowserState.resolve(q, engine: store.state.preferences.searchEngine) {
@@ -475,6 +479,7 @@ struct SearchView: View {
     let submit: (String) -> Void
     let dismiss: () -> Void
     let choose: (String) -> Void
+    var loadIcons = true
     private var results: [SearchSuggestion] { nativeSuggestions(model.query, store: browser.store) }
     private func execute(_ result: SearchSuggestion) {
         if result.kind == "tab" { choose(result.id) }
@@ -498,7 +503,7 @@ struct SearchView: View {
                     Button { execute(result) } label: {
                         HStack(spacing: 12) {
                             if result.kind == "search" || result.kind == "command" { Image(systemName: result.kind == "search" ? "magnifyingglass" : "command").frame(width: 20) }
-                            else { SiteIcon(url: result.url, title: result.title, size: 20).padding(4).background(browser.wash.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)) }
+                            else { SiteIcon(url: result.url, title: result.title, size: 20, allowsNetwork: loadIcons && result.loadsIcon).padding(4).background(browser.wash.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)) }
                             VStack(alignment: .leading, spacing: 3) { Text(result.title).font(.system(size: 13, weight: .medium)); Text(result.detail).font(.system(size: 11)).foregroundStyle(.secondary) }.lineLimit(1)
                             Spacer()
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
@@ -548,7 +553,7 @@ struct HomeView: View {
             VStack(spacing: 20) {
                 NativeBrand().foregroundStyle(model.accent)
                 Text("New tab").font(.system(size: 14, weight: .medium)).foregroundStyle(.secondary)
-                SearchView(model: search, browser: model, submit: submit, dismiss: { search.query = "" }, choose: choose).frame(width: min(720, max(200, geometry.size.width-48)))
+                SearchView(model: search, browser: model, submit: submit, dismiss: { search.query = "" }, choose: choose, loadIcons: model.store.active == nil).frame(width: min(720, max(200, geometry.size.width-48)))
             }.frame(maxWidth: .infinity).padding(.top, max(24, geometry.size.height*0.38-110))
         }.background(model.surface).foregroundStyle(model.ink).preferredColorScheme(model.dark ? .dark : .light).ignoresSafeArea()
     }

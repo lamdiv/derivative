@@ -37,6 +37,7 @@ Music: “Bossa Antigua” by Kevin MacLeod, licensed under CC BY 4.0. [Soundtra
 | **Your favorite places** | Up to 12 favorites per Space. Open favorites have a border; right-click to close their tab while keeping the saved tile. |
 | **A quieter sidebar** | Put it on the left or right. Keep it fixed, floating, or hidden, and drag its inner edge to resize. |
 | **Search, one shortcut away** | Press **⌘T**, type, and confirm. A new tab opens when you're ready. |
+| **Bring your bookmarks** | In source builds, Settings → Import brings over bookmarks and history from browser profiles or exported bookmark HTML. |
 | **Tabs that stay tidy** | Pin tabs, make folders, or clear Today while keeping pinned tabs and favorites. |
 | **Two pages together** | Drag one tab onto another for a live, resizable split view. |
 | **A little personality** | Soft lilac, mint, peach, sky, rose, butter, and cloud palettes, with light, dark, and system appearance. |

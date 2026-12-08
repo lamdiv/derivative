@@ -13,7 +13,7 @@ let browserShortcuts: [(String, String)] = [
 ]
 struct SettingsView: View {
     @ObservedObject var model: BrowserModel
-    private let sections = [("General", "slider.horizontal.3"), ("Appearance", "paintpalette"), ("Spaces", "square.stack"), ("Downloads", "arrow.down"), ("Shortcuts", "command")]
+    private let sections = [("General", "slider.horizontal.3"), ("Import", "tray.and.arrow.down"), ("Appearance", "paintpalette"), ("Spaces", "square.stack"), ("Downloads", "arrow.down"), ("Shortcuts", "command")]
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
@@ -40,6 +40,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     switch model.settingsSection {
+                    case "Import": ImportSettingsView(model: model)
                     case "Appearance": appearance
                     case "Spaces": spaces
                     case "Downloads": downloads

@@ -26,6 +26,15 @@ import Foundation
             var dropOperation = ""
             var keyHandled = false
             switch command["action"] as? String {
+            case "import.source":
+                let location = URL(fileURLWithPath: command["path"] as? String ?? "")
+                if command["html"] as? Bool == true {
+                    controller.model.browserImport.select(BrowserImportSource(name: "Test bookmarks", location: location, kind: .html))
+                } else if let source = try? BrowserImporter.profile(at: location) { controller.model.browserImport.select(source) }
+                controller.model.browserImport.spaceID = id.isEmpty ? controller.store.state.activeSpaceId : id
+                controller.model.settingsSection = "Import"; controller.settings()
+            case "import.preview": controller.model.browserImport.load()
+            case "import.confirm": controller.model.browserImport.commit(to: controller.store)
             case "selectSpace": controller.selectSpace(id)
             case "selectTab": controller.selectTab(id)
             case "closeTab": controller.closeTab(id)
@@ -131,7 +140,10 @@ import Foundation
                 let hit = controller.root.hitTest(controller.root.convert(center, to: controller.root.superview))
                 return ["bounds": rect(controller.root.convert(button.bounds, from: button)), "hidden": button.isHidden, "hitTarget": hit === button]
             }
+            let importer = controller.model.browserImport
+            let importState: [String: Any] = ["busy": importer.busy, "ready": importer.preview != nil, "bookmarks": importer.preview?.bookmarks.count ?? 0, "history": importer.preview?.history.count ?? 0, "message": importer.message, "failure": importer.failure]
             let reply: [String: Any] = [
+                "import": importState,
                 "displayAddress": controller.model.displayAddress, "keyHandled": keyHandled, "pageZoom": DerivativePageZoom(), "pageMuted": DerivativePageMuted(), "siteControlsOpen": controller.model.siteControlsOpen,
                 "zoomIndicatorVisible": controller.model.zoomIndicatorVisible,
                 "zoomIndicatorBounds": rect(controller.zoomIndicator.frame),
