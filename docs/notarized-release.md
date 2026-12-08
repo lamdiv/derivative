@@ -22,6 +22,8 @@ Arc's native Spaces and pinned tabs are not read from its proprietary sidebar fo
 
 ## Verification and limits
 
+Replacing an existing password may request Touch ID or your Mac password. This security check is retained. Unattended release verification covers new-password import and keeping existing conflicts; protected replacement requires a separate interactive authentication check.
+
 The hardened signed app passes browser navigation/input checks, real-Keychain encrypted-cookie persistence, and password import/edit/autofill tests across restart. Password checks cover native duplicate choices, per-Space isolation, encrypted database values, and privileged-page boundaries. Synthetic fixtures also cover bookmark/history formats, exclusive history locks, retries, and atomic import failures.
 
 H.264/AAC, MP4 streaming, and DRM remain unavailable. Extensions, sync, private browsing, and automatic updates are not implemented. Automatic password save/update prompts across websites still need broader testing. This remains an early development preview.

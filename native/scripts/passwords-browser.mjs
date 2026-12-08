@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { command, waitFor } from './driver.mjs';
 import { NativeTarget } from './target.mjs';
 const realKeychain = process.argv.includes('--real-keychain');
+const interactiveReplacement = process.argv.includes('--interactive-replacement');
 let firstIdentity;
 const root = await mkdtemp(join(tmpdir(), 'derivative-passwords-test-'));
 const driver = join(root, 'driver');
@@ -32,7 +33,7 @@ async function connect(predicate) {
   return { target, id: info.id };
 }
 async function launch() {
-  app = spawn(executable, [...(realKeychain ? [] : ['--use-mock-keychain']), `--remote-debugging-port=${port}`], { env: { ...process.env, DERIVATIVE_NATIVE_USER_DATA: root, DERIVATIVE_NATIVE_TEST_DIRECTORY: driver, DERIVATIVE_NATIVE_AUTOMATED: '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
+  app = spawn(executable, [...(realKeychain ? [] : ['--use-mock-keychain']), `--remote-debugging-port=${port}`], { env: { ...process.env, DERIVATIVE_NATIVE_USER_DATA: root, DERIVATIVE_NATIVE_TEST_DIRECTORY: driver, DERIVATIVE_NATIVE_AUTOMATED: interactiveReplacement ? '0' : '1' }, stdio: ['ignore', 'ignore', 'pipe'] });
   app.stderr.on('data', bytes => logs += bytes);
   const page = (await connect(t => t.url.startsWith('http://'))).target;
   if (realKeychain) {
@@ -52,8 +53,11 @@ async function quit() {
 }
 async function fill(login, expectedPassword) {
   await send('selectTab', {id:'fixture'});
-  await login.send('Page.navigate', { url: origin + '/' });
-  await waitFor(async () => { try { return await login.evaluate(() => !!document.querySelector('[name=username]')); } catch { return false; } }, 'Login form');
+  const navigation = await login.send('Page.navigate', { url: origin + '/' });
+  if (navigation.loaderId) {
+    await waitFor(async () => (await login.send('Page.getFrameTree')).frameTree.frame.loaderId === navigation.loaderId, 'Commit the new login document before sending input');
+  }
+  await waitFor(async () => { try { return await login.evaluate(() => document.readyState === 'complete' && !!document.querySelector('[name=username]')); } catch { return false; } }, 'Login form');
   const point = await login.evaluate(() => { const r = document.querySelector('[name=username]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await login.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
   await login.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
@@ -99,13 +103,18 @@ try {
   assert.equal((await send('snapshot')).passwordImport.status,'SUCCESS');
   await fill(login,'Synthetic-Changed-42!');
   assert.equal(await manager.evaluate(async () => (await chrome.passwordsPrivate.getSavedPasswordList()).length),3);
+  if (interactiveReplacement) {
+    console.log('Protected replacement requests macOS authentication; complete that prompt manually.');
   await send('password.import',{id:'personal',path:join(driver,'passwords.csv')});
   await waitFor(async()=>!(await send('snapshot')).passwordImport.busy,'Second conflict preview');
   conflicts=(await send('snapshot')).passwordImport;
   await send('password.resolve',{replace:conflicts.conflicts.map(e=>e.id)});
-  await waitFor(async()=>!(await send('snapshot')).passwordImport.busy,'Replacing selected passwords');
+  const authDeadline=Date.now()+120000;
+  while((await send('snapshot')).passwordImport.busy && Date.now()<authDeadline) await new Promise(resolve=>setTimeout(resolve,100));
+  assert.equal((await send('snapshot')).passwordImport.busy,false,'Complete the macOS authentication prompt manually');
   assert.equal((await send('snapshot')).passwordImport.status,'SUCCESS');
   await fill(login,'Synthetic-Replaced-42!');
+  }
   await login.send('Page.navigate', { url: `http://localhost:${server.address().port}/` });
   await waitFor(async () => await login.evaluate(() => location.hostname === 'localhost' && !!document.querySelector('[name=username]')), 'Different-origin login');
   assert.equal(await login.evaluate(() => document.querySelector('[name=password]').value), '', 'No cross-origin password autofill');
@@ -126,9 +135,10 @@ try {
   await send('passwords', { id: 'personal' });
   const restored = (await connect(t => t.url.startsWith('chrome://password-manager'))).target;
   assert.equal(await restored.evaluate(async () => (await chrome.passwordsPrivate.getSavedPasswordList()).length), 3, 'Saved and imported passwords survive restart');
-  await fill(login, 'Synthetic-Replaced-42!');
+  await fill(login, interactiveReplacement ? 'Synthetic-Replaced-42!' : 'Synthetic-Changed-42!');
   await quit();
-  console.log('PASS: Chromium password save/edit, selected autofill in Alloy tabs, native CSV import and conflict choices, per-Space isolation, privileged-page boundaries, encrypted database values, restart persistence, and clean manager shutdown.');
+  if (!interactiveReplacement) console.log('Protected password replacement retains macOS authentication and requires a separate interactive check.');
+  console.log('PASS: Chromium password save/edit, selected autofill in Alloy tabs, native CSV import and keep-existing conflicts, per-Space isolation, privileged-page boundaries, encrypted database values, restart persistence, and clean manager shutdown.');
 } catch (error) { console.error(logs.slice(-3000)); throw error; }
 finally {
   for (const target of targets) target.close();
