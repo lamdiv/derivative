@@ -62,10 +62,21 @@ async function fill(login, expectedPassword) {
   const point = await login.evaluate(() => { const r = document.querySelector('[name=username]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await login.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
   await login.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
+  const filled = () => login.evaluate(password => document.querySelector('[name=username]')?.value === 'derivative-fixture' && document.querySelector('[name=password]')?.value === password, expectedPassword);
+  // Let Chromium's asynchronous store lookup and autofill settle after focus.
+  await new Promise(resolve => setTimeout(resolve, 150));
+  if (await filled()) return;
+  // Imports add multiple accounts for this origin. Filter by the fixture's
+  // username instead of assuming Chromium puts that account in the first row.
+  for (const type of ['keyDown', 'keyUp']) await login.send('Input.dispatchKeyEvent', { type, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 4 });
+  await login.send('Input.insertText', { text: 'derivative-fixture' });
+  // Background integration windows don't receive animation frames.
+  await new Promise(resolve => setTimeout(resolve, 100));
+  if (await filled()) return;
   for (const key of ['ArrowDown', 'Enter']) {
     for (const type of ['keyDown', 'keyUp']) await login.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 40 });
   }
-  await waitFor(async () => await login.evaluate(password => document.querySelector('[name=username]')?.value === 'derivative-fixture' && document.querySelector('[name=password]')?.value === password, expectedPassword), 'Chromium autofill in an embedded tab');
+  await waitFor(filled, 'Chromium autofill in an embedded tab');
 }
 const makeTestValue = tag => `Synthetic-${tag}-${randomUUID()}`;
 const initialValue = makeTestValue('Only');
