@@ -12,14 +12,17 @@
     "build": "python3 native/scripts/build.py",
     "package": "python3 native/scripts/package.py",
     "start": "open native/build/Derivative.app",
-    "test": "npm run test:state && npm run test:engine && npm run test:keychain && npm run test:favicons",
+    "test": "npm run test:state && npm run test:import && npm run test:engine && npm run test:keychain && npm run test:favicons",
     "test:keychain": "mkdir -p native/build && xcrun clang++ -std=c++20 -fobjc-arc native/Tests/KeychainTests.mm -framework Foundation -framework Security -o native/build/keychain-tests && native/build/keychain-tests",
     "test:keychain-browser": "node native/scripts/keychain-browser.mjs",
-    "test:state": "mkdir -p native/build && xcrun swiftc -swift-version 5 -module-cache-path native/.cache/swift-modules native/Sources/BrowserState.swift native/Sources/Organization.swift native/Sources/FavoriteLayout.swift native/Tests/StateTests.swift -o native/build/state-tests && native/build/state-tests",
+    "test:state": "mkdir -p native/build && xcrun swiftc -swift-version 5 -module-cache-path native/.cache/swift-modules native/Sources/BrowserState.swift native/Sources/BrowserImport.swift native/Sources/Organization.swift native/Sources/FavoriteLayout.swift native/Tests/StateTests.swift -o native/build/state-tests && native/build/state-tests",
     "test:engine": "python3 native/Tests/EngineBuildTests.py && python3 native/Tests/ReleaseSigningTests.py",
     "test:browser": "node native/scripts/verify.mjs",
-    "test:integration": "node native/scripts/verify.mjs && node native/scripts/tabs-profiles.mjs && node native/scripts/sidebar-layout.mjs && node native/scripts/sidebar-animation.mjs && node native/scripts/features.mjs && node native/scripts/context-menu.mjs && node native/scripts/media.mjs",
-    "test:favicons": "node native/scripts/favicons.mjs"
+    "test:integration": "node native/scripts/verify.mjs && node native/scripts/tabs-profiles.mjs && node native/scripts/sidebar-layout.mjs && node native/scripts/sidebar-animation.mjs && node native/scripts/features.mjs && node native/scripts/context-menu.mjs && node native/scripts/media.mjs && node native/scripts/import-browser.mjs && node native/scripts/passwords-browser.mjs",
+    "test:favicons": "node native/scripts/favicons.mjs",
+    "test:import": "mkdir -p native/build && xcrun swiftc -swift-version 5 -module-cache-path native/.cache/swift-modules native/Sources/BrowserState.swift native/Sources/BrowserImport.swift native/Tests/ImportTests.swift -o native/build/import-tests && native/build/import-tests",
+    "test:import-browser": "node native/scripts/import-browser.mjs",
+    "test:passwords-browser": "node native/scripts/passwords-browser.mjs"
   },
   "devDependencies": {
     "playwright": "1.64.1"

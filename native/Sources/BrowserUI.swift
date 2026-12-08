@@ -167,6 +167,7 @@ import QuartzCore
     }
     func bootstrap(_ startup: String) {
         ready = true
+        BrowserUpdater.shared.start()
         if !startup.isEmpty { store.open(startup) }
         showActive()
         if let path = ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] {
@@ -455,6 +456,9 @@ import QuartzCore
             parent.submenu = sub; menu.addItem(parent)
         }
         section("Derivative", [("About Derivative", #selector(about), ""), ("Settings…", #selector(settings), ","), ("Quit Derivative", #selector(NSApplication.terminate(_:)), "q")])
+        let updates = NSMenuItem(title: "Check for Updates…", action: #selector(BrowserUpdater.checkForUpdates(_:)), keyEquivalent: "")
+        updates.target = BrowserUpdater.shared
+        menu.items.first?.submenu?.insertItem(updates, at: 1)
         section("File", [("New Tab", #selector(newSearch), "t"), ("Open Location", #selector(editSearch), "l"), ("Close Tab", #selector(closeActiveTab), "w")])
         let edit = NSMenuItem(); edit.submenu = NSMenu(title: "Edit")
         for (label, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] { edit.submenu?.addItem(withTitle: label, action: Selector(action), keyEquivalent: key) }

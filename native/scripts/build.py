@@ -13,18 +13,21 @@ import tarfile
 import tempfile
 import urllib.request
 from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from sparkle import dependency as sparkle_dependency, LOCK as SPARKLE
 
 ROOT = Path(__file__).resolve().parents[1]
 REPO = ROOT.parent
 CACHE = ROOT / '.cache'
 BUILD = ROOT / 'build'
 LOCK = json.loads((ROOT / 'cef.lock.json').read_text())
+RELEASE = json.loads((ROOT / 'release.json').read_text())
 
 def write_app_info(path, identifier, executable, extra=None):
     data = {'CFBundleIdentifier': identifier, 'CFBundleExecutable': executable,
             'CFBundleName': executable, 'CFBundleDisplayName': executable,
-            'CFBundlePackageType': 'APPL', 'CFBundleVersion': '1',
-            'CFBundleShortVersionString': '0.1.0', 'LSMinimumSystemVersion': '14.0',
+            'CFBundlePackageType': 'APPL', 'CFBundleVersion': str(RELEASE['build']),
+            'CFBundleShortVersionString': RELEASE['version'], 'LSMinimumSystemVersion': '14.0',
             'NSHighResolutionCapable': True,
             'NSBluetoothAlwaysUsageDescription': 'Derivative uses Bluetooth to let you sign in to websites with a passkey on a nearby device or a Bluetooth security key.'}
     data.update(extra or {})
@@ -63,6 +66,7 @@ def main():
     if sys.platform != 'darwin' or platform.machine() != 'arm64':
         raise SystemExit('Derivative currently targets Apple Silicon macOS only.')
     CACHE.mkdir(exist_ok=True)
+    sparkle = sparkle_dependency()
     BUILD.mkdir(parents=True, exist_ok=True)
     selection = CACHE / 'selected-cef.json'
     custom = args.cef_dir
@@ -103,7 +107,7 @@ def main():
     sources = ROOT / 'Sources'
     target = 'arm64-apple-macos14.0'
     run('xcrun', 'swiftc', '-swift-version', '5', '-O', '-target', target, '-module-cache-path', CACHE / 'swift-modules',
-        '-parse-as-library', '-whole-module-optimization', '-emit-object', '-import-objc-header', sources / 'Bridge.h',
+        '-F', sparkle, '-parse-as-library', '-whole-module-optimization', '-emit-object', '-import-objc-header', sources / 'Bridge.h',
         *sorted(sources.glob('*.swift')), '-o', BUILD / 'BrowserUI.o')
     common = ['-std=c++20', '-O2', '-target', target, '-isysroot', sdk, '-I', cef]
     run('xcrun', 'clang++', *common, '-fobjc-arc', '-c', sources / 'Browser.mm', '-o', BUILD / 'Browser.o')
@@ -114,6 +118,7 @@ def main():
     for directory in ['MacOS', 'Frameworks', 'Resources/ThirdParty']:
         (contents / directory).mkdir(parents=True, exist_ok=True)
     run('xcrun', 'swiftc', '-target', target, BUILD / 'Browser.o', BUILD / 'BrowserUI.o', wrapper,
+        '-F', sparkle, '-framework', 'Sparkle', '-Xlinker', '-rpath', '-Xlinker', '@executable_path/../Frameworks',
         '-framework', 'AppKit', '-framework', 'SwiftUI', '-framework', 'IOSurface', '-framework', 'Security', '-lc++',
         '-Xlinker', '-ObjC', '-o', contents / 'MacOS/Derivative')
     run('xcrun', 'clang++', *common, sources / 'Helper.cc', wrapper, '-framework', 'AppKit', '-framework', 'IOSurface', '-o', BUILD / 'Helper')
@@ -124,8 +129,12 @@ def main():
         if destination.exists(): shutil.rmtree(destination)
         run('ditto', cef / 'Release' / framework, destination)
         marker.write_text(identity)
+    sparkle_destination = contents / 'Frameworks/Sparkle.framework'
+    if sparkle_destination.exists(): shutil.rmtree(sparkle_destination)
+    run('ditto', sparkle / 'Sparkle.framework', sparkle_destination)
+    shutil.copy2(sparkle / 'LICENSE', contents / 'Resources/ThirdParty/Sparkle-LICENSE.txt')
     write_app_info(contents / 'Info.plist', 'app.derivative.browser.native', 'Derivative',
-         {'UTExportedTypeDeclarations': [{'UTTypeIdentifier': 'app.derivative.browser.item', 'UTTypeConformsTo': ['public.data'], 'UTTypeDescription': 'Derivative sidebar item'}], 'NSPrincipalClass': 'DerivativeApplication', 'CFBundleIconFile': 'Derivative.icns', 'NSCameraUsageDescription': 'Allow websites you approve to use your camera.', 'NSMicrophoneUsageDescription': 'Allow websites you approve to use your microphone.', 'NSLocationWhenInUseUsageDescription': 'Allow websites you approve to use your location.'})
+         {'SUFeedURL': SPARKLE['feedURL'], 'SUPublicEDKey': SPARKLE['publicEDKey'], 'SURequireSignedFeed': True, 'SUVerifyUpdateBeforeExtraction': True, 'SUSendProfileInfo': False, 'UTExportedTypeDeclarations': [{'UTTypeIdentifier': 'app.derivative.browser.item', 'UTTypeConformsTo': ['public.data'], 'UTTypeDescription': 'Derivative sidebar item'}], 'NSPrincipalClass': 'DerivativeApplication', 'CFBundleIconFile': 'Derivative.icns', 'NSCameraUsageDescription': 'Allow websites you approve to use your camera.', 'NSMicrophoneUsageDescription': 'Allow websites you approve to use your microphone.', 'NSLocationWhenInUseUsageDescription': 'Allow websites you approve to use your location.'})
     for suffix, identifier in [('', ''), (' (Alerts)', '.alerts'), (' (GPU)', '.gpu'), (' (Plugin)', '.plugin'), (' (Renderer)', '.renderer')]:
         name = 'Derivative Helper' + suffix
         helper = contents / 'Frameworks' / (name + '.app') / 'Contents'

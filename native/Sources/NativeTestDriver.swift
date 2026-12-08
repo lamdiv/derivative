@@ -26,6 +26,20 @@ import Foundation
             var dropOperation = ""
             var keyHandled = false
             switch command["action"] as? String {
+            case "password.import":
+                if let space = controller.store.state.spaces.first(where: { $0.id == id }) {
+                    controller.model.passwordImport.begin(file: URL(fileURLWithPath: command["path"] as? String ?? ""), space: space)
+                }
+            case "password.resolve": controller.model.passwordImport.resolve(replacing: Set(command["replace"] as? [Int] ?? []))
+            case "import.source":
+                let location = URL(fileURLWithPath: command["path"] as? String ?? "")
+                if command["html"] as? Bool == true {
+                    controller.model.browserImport.select(BrowserImportSource(name: "Test bookmarks", location: location, kind: .html))
+                } else if let source = try? BrowserImporter.profile(at: location) { controller.model.browserImport.select(source) }
+                controller.model.browserImport.spaceID = id.isEmpty ? controller.store.state.activeSpaceId : id
+                controller.model.settingsSection = "Import"; controller.settings()
+            case "import.preview": controller.model.browserImport.load()
+            case "import.confirm": controller.model.browserImport.commit(to: controller.store)
             case "selectSpace": controller.selectSpace(id)
             case "selectTab": controller.selectTab(id)
             case "closeTab": controller.closeTab(id)
@@ -131,7 +145,13 @@ import Foundation
                 let hit = controller.root.hitTest(controller.root.convert(center, to: controller.root.superview))
                 return ["bounds": rect(controller.root.convert(button.bounds, from: button)), "hidden": button.isHidden, "hitTarget": hit === button]
             }
+            let importer = controller.model.browserImport
+            let importState: [String: Any] = ["busy": importer.busy, "ready": importer.preview != nil, "bookmarks": importer.preview?.bookmarks.count ?? 0, "history": importer.preview?.history.count ?? 0, "message": importer.message, "failure": importer.failure]
+            let passwords = controller.model.passwordImport
+            let passwordImportState: [String: Any] = ["busy": passwords.busy, "status": passwords.result?.status ?? "", "imported": passwords.result?.numberImported ?? 0, "conflicts": passwords.conflicts.map { ["id": $0.id, "site": SavedBrowserState.displayAddress($0.url)] as [String: Any] }, "failure": passwords.failure]
             let reply: [String: Any] = [
+                "passwordImport": passwordImportState,
+                "import": importState, "passwordWindowCount": DerivativePasswordWindowCount(),
                 "displayAddress": controller.model.displayAddress, "keyHandled": keyHandled, "pageZoom": DerivativePageZoom(), "pageMuted": DerivativePageMuted(), "siteControlsOpen": controller.model.siteControlsOpen,
                 "zoomIndicatorVisible": controller.model.zoomIndicatorVisible,
                 "zoomIndicatorBounds": rect(controller.zoomIndicator.frame),

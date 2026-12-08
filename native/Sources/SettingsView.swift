@@ -13,7 +13,7 @@ let browserShortcuts: [(String, String)] = [
 ]
 struct SettingsView: View {
     @ObservedObject var model: BrowserModel
-    private let sections = [("General", "slider.horizontal.3"), ("Appearance", "paintpalette"), ("Spaces", "square.stack"), ("Downloads", "arrow.down"), ("Shortcuts", "command")]
+    private let sections = [("General", "slider.horizontal.3"), ("Import", "tray.and.arrow.down"), ("Appearance", "paintpalette"), ("Spaces", "square.stack"), ("Downloads", "arrow.down"), ("Shortcuts", "command")]
     var body: some View {
         VStack(alignment: .leading, spacing: 20) {
             HStack(spacing: 12) {
@@ -40,6 +40,7 @@ struct SettingsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     switch model.settingsSection {
+                    case "Import": ImportSettingsView(model: model)
                     case "Appearance": appearance
                     case "Spaces": spaces
                     case "Downloads": downloads
@@ -144,6 +145,16 @@ struct SettingsView: View {
                         Text("Restore your tabs when you return.").font(.system(size: 10)).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).controlSize(.small)
+            }
+            group("Updates") { BrowserUpdateSettings() }
+            group("Passwords") {
+                Text("Keep passwords in encrypted local storage for " + model.store.space.name + ".").font(.system(size: 11)).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Button("Import passwords…") { model.browserImport.spaceID = model.store.state.activeSpaceId; model.settingsSection = "Import" }
+                        .accessibilityIdentifier("open-password-import")
+                    Button("Manage saved passwords…") { model.send("passwords", id: model.store.space.id) }
+                        .accessibilityIdentifier("open-password-manager")
+                }.buttonStyle(.bordered).controlSize(.small)
             }
             group("Browsing data") {
                 Text("Stored on this Mac, with website sign-ins kept separate for each Space.").font(.system(size: 11)).foregroundStyle(.secondary)

@@ -61,6 +61,20 @@ def signing_plan(app):
     if not (framework / 'Chromium Embedded Framework').is_file():
         raise RuntimeError('CEF framework is missing')
     plan.append((framework, None))
+    sparkle = frameworks / 'Sparkle.framework'
+    if sparkle.exists():
+        version = sparkle / 'Versions/B'
+        components = [
+            (version / 'Autoupdate', 'helper'),
+            (version / 'Updater.app', 'helper'),
+            (version / 'XPCServices/Downloader.xpc', 'helper'),
+            (version / 'XPCServices/Installer.xpc', 'helper'),
+        ]
+        for path, kind in components:
+            if not path.exists():
+                raise RuntimeError(f'Missing Sparkle component: {path}')
+        plan.extend(components)
+        plan.append((sparkle, None))
     for role in HELPER_ROLES:
         helper = frameworks / f'Derivative Helper{role}.app'
         executable = helper / 'Contents/MacOS' / f'Derivative Helper{role}'
@@ -71,10 +85,15 @@ def signing_plan(app):
     # Refuse to silently leave a newly introduced native component unsigned.
     covered = {path.resolve() for path, kind in plan if kind is None and path != framework}
     covered.add((framework / 'Chromium Embedded Framework').resolve())
+    if sparkle.exists():
+        covered.add((sparkle / 'Sparkle').resolve())
     for bundle, kind in plan:
         if kind:
-            info = plistlib.loads((bundle / 'Contents/Info.plist').read_bytes())
-            covered.add((bundle / 'Contents/MacOS' / info['CFBundleExecutable']).resolve())
+            if bundle.is_file():
+                covered.add(bundle.resolve())
+            else:
+                info = plistlib.loads((bundle / 'Contents/Info.plist').read_bytes())
+                covered.add((bundle / 'Contents/MacOS' / info['CFBundleExecutable']).resolve())
     for path in app.rglob('*'):
         if path.is_file() and not path.is_symlink():
             with path.open('rb') as stream:

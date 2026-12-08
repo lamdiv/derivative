@@ -237,6 +237,21 @@ struct SavedBrowserState: Codable, Equatable {
             }
         }
     }
+    /// Commit the complete import once. A failed write leaves both the published
+    /// state and the existing on-disk state intact; source browsers are untouched.
+    func importData(_ data: BrowserImportData, sourceName: String, spaceID: String) throws -> BrowserImportSummary {
+        var next = state
+        let summary = try next.addImportedData(data, sourceName: sourceName, spaceID: spaceID)
+        let bytes = try JSONEncoder().encode(next)
+        pending?.cancel()
+        let destination = file
+        try writes.sync {
+            try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try bytes.write(to: destination, options: .atomic)
+        }
+        state = next
+        return summary
+    }
     @discardableResult func open(_ url: String, spaceId: String? = nil, favoriteId: String? = nil) -> String? {
         let space = spaceId ?? state.activeSpaceId
         guard SavedBrowserState.webURL(url) != nil, state.spaces.contains(where: { $0.id == space }) else { return nil }

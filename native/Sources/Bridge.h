@@ -38,6 +38,11 @@ void DerivativeContextAction(const char* opener, const char* value, const char* 
 const char* DerivativeContextMenuSnapshot(void);
 bool DerivativeTestContextCommand(int command);
 bool DerivativeHasDevTools(void);
+bool DerivativeOpenPasswords(const char* space, const char* name);
+int DerivativePasswordWindowCount(void);
+bool DerivativeImportPasswords(const char* space, const char* name, const char* path, const char* token);
+bool DerivativeContinuePasswordImport(const char* space, const char* selected, const char* token);
+void DerivativePasswordImportResult(const char* token, const char* json);
 void DerivativeCloseDevTools(void);
 void DerivativeOpenPopup(const char* opener, const char* url);
 void DerivativeShowError(const char* message);

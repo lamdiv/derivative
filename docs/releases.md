@@ -32,7 +32,7 @@ DEVELOPER_DIR=/Library/Developer/CommandLineTools python3 native/scripts/package
 
 The command builds a fresh app, stages an independent copy, and signs from the inside out: bundled native libraries, CEF framework, helper apps, then the outer app. Executable processes use the hardened runtime and secure timestamps. Only renderer/GPU helpers get JIT permission. Release signatures exclude debugging and blanket library-validation exceptions. The script rejects native code outside the known signing inventory.
 
-It runs the browser smoke test and a real-Keychain encrypted-cookie restart test against the hardened app (using an isolated profile and a test-only item that is removed afterward), submits an app archive, requires Apple's **Accepted** status, staples the app, and checks Gatekeeper. Then it creates the ZIP from the stapled app, creates/signs the DMG, submits and staples the DMG, and assesses that container. `build-info.json` records the Team ID and both notarization submission IDs. Final checksums are generated after stapling.
+It runs the browser smoke test, a real-Keychain encrypted-cookie restart test, and native password import/autofill/conflict tests against the hardened app (using an isolated profile and a test-only item that is removed afterward), submits an app archive, requires Apple's **Accepted** status, staples the app, and checks Gatekeeper. Then it creates the ZIP from the stapled app, creates/signs the DMG, submits and staples the DMG, and assesses that container. `build-info.json` records the Team ID and both notarization submission IDs. Final checksums are generated after stapling.
 
 Apple can take time to process a first submission. If the wait times out, do not delete staging or submit another copy. Run the same command with `--resume`. It requires the same source commit, version, identity, and Keychain profile and checks the existing submission. Receipts and rejection logs remain in ignored `release/<version>/.notary/`. The temporary signing stage stays outside the Desktop checkout to avoid File Provider metadata; `.work/stage-path.txt` records its location for resume. Keep both until distribution completes. Inspect a rejection before rebuilding under a new version.
 
@@ -79,3 +79,19 @@ DEVELOPER_DIR=/Library/Developer/CommandLineTools python3 native/scripts/repacka
 ```
 
 This verifies the source checksums and app signature/ticket, preserves the ZIP byte for byte, and submits only the newly signed DMG to Apple. `--resume` reuses its submission after a timeout. The manifest keeps `sourceCommit` for the original app and adds `installerSourceCommit` for the new packaging; tag that packaging commit for this release. The app inside and its bundle version remain unchanged.
+
+## In-app updates
+
+Sparkle 2 is pinned by version and SHA-256 in `native/sparkle.lock.json`. The public Ed25519 key is committed; its private key lives only in the developer’s login Keychain under account `app.derivative.browser.native`. Never commit or upload a private key. Keep a secure offline backup through Sparkle’s key-transfer instructions before changing build machines.
+
+For each release, update `native/release.json`: use a new preview version and a strictly increasing integer `build`. Keep the bundle identifier unchanged. `CFBundleVersion` is the update ordering key; do not reuse it. The build embeds the pinned framework with its updater/XPC tools, and the signing inventory signs each component before the parent framework and application.
+
+1. Commit release inputs, then run the existing signed/notarized `native/scripts/package.py` workflow with the matching version. Run the staged-browser checks; do not skip signing or notarization.
+2. Run `DEVELOPER_DIR=/Library/Developer/CommandLineTools python3 native/scripts/update-feed.py`. This uses Sparkle’s official generator and Keychain tools to sign the final DMG and appcast, verifies both signatures, and refuses an unsigned or mismatched release. No delta files are published yet.
+3. Upload the DMG, ZIP, manifest, checksums, and appcast to the new GitHub release. Publish the release and verify the public DMG before updating the website.
+4. Copy `release/<version>/appcast.xml` unchanged into the website repo root. Its build copies this to `dist/appcast.xml`. Deploy it with the matching download links only after the release assets are public. Verify the live feed signature and enclosure URL. Never edit a signed feed after generation.
+5. Test a real older-to-newer installation in a disposable app location, verify the installed Developer ID signature and ticket, and check that data persists. Keep production browser data untouched.
+
+The app requires a signed feed and verifies each archive before extraction. Sparkle owns update preferences; they are not reset on launch. Automatic checks are opt-in via Sparkle’s permission prompt (or Settings), and system profiling is disabled. `Check for Updates…` supports manual checks. The existing Chromium quit path flushes state and closes embedded browsers before process exit; the updater also flushes before relaunch. Normal integration tests do not start network update checks.
+
+Preview.5 and earlier do not contain an updater: users must manually install preview.6 once. Sparkle updates the whole app, including bundled Chromium; it does not obtain new CEF versions independently. Engine security updates still require a new signed release.
