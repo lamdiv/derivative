@@ -26,6 +26,7 @@ def run(*args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app', type=Path, required=True, help='Signed, notarized current app')
+    parser.add_argument('--from-app', type=Path, help='Use a real older notarized app instead of a lower-build fixture')
     parser.add_argument('--identity', required=True)
     parser.add_argument('--feed', required=True, help='Public HTTPS signed appcast')
     args = parser.parse_args()
@@ -38,15 +39,23 @@ def main():
         parser.error('Need a build number greater than one')
     run('codesign', '--verify', '--deep', '--strict', source)
     run('xcrun', 'stapler', 'validate', source)
+    previous = args.from_app.resolve(strict=True) if args.from_app else None
+    if previous:
+        previous_info = plistlib.loads((previous / 'Contents/Info.plist').read_bytes())
+        if previous_info['CFBundleIdentifier'] != info['CFBundleIdentifier'] or int(previous_info['CFBundleVersion']) >= build:
+            parser.error('The older app must have the same bundle ID and a lower build number')
+        run('codesign', '--verify', '--deep', '--strict', previous)
+        run('xcrun', 'stapler', 'validate', previous)
     with tempfile.TemporaryDirectory(prefix='derivative-update-install-') as temporary:
         work = Path(temporary)
         host = work / 'Derivative.app'
-        run('ditto', '--norsrc', '--noextattr', source, host)
-        old = dict(info, CFBundleVersion=str(build - 1))
-        (host / 'Contents/Info.plist').write_bytes(plistlib.dumps(old))
-        # Only this disposable fixture is modified and re-signed; the published
-        # source app and /Applications are never changed.
-        sign_app(host, args.identity)
+        run('ditto', '--norsrc', '--noextattr', previous or source, host)
+        if not previous:
+            old = dict(info, CFBundleVersion=str(build - 1))
+            (host / 'Contents/Info.plist').write_bytes(plistlib.dumps(old))
+            # Only this disposable fixture is re-signed. Real older releases
+            # retain their original signature and notarization ticket.
+            sign_app(host, args.identity)
         marker = work / 'profile/native-state.json'
         marker.parent.mkdir()
         marker.write_text('{"fixture":"preserve tabs and settings"}\n')
@@ -95,7 +104,8 @@ def main():
                 run('xcrun', 'stapler', 'validate', host)
                 run('spctl', '--assess', '--type', 'execute', '--verbose=2', host)
                 assert marker.read_bytes() == expected
-                print(f'PASS: Sparkle downloaded, verified and installed build {build} over a signed lower-build fixture; adjacent profile data was preserved. Relaunch was disabled for this external harness.')
+                starting = f'published build {previous_info["CFBundleVersion"]}' if previous else 'a signed lower-build fixture'
+                print(f'PASS: Sparkle downloaded, verified and installed build {build} over {starting}; adjacent profile data was preserved. Relaunch was disabled for this external harness.')
             finally:
                 if process.poll() is None:
                     process.terminate()
