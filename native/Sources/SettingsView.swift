@@ -168,7 +168,7 @@ struct SettingsView: View {
                 NativeBrand().scaleEffect(0.55).frame(width: 36, height: 36).foregroundStyle(model.accent)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Derivative").font(.system(size: 13, weight: .semibold))
-                    Text("A little space for a curious internet.  ·  0.1.0").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("A little space for a curious internet.  ·  " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0")).font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }.padding(8)
         }

@@ -1,19 +1,17 @@
-# Derivative 0.1.0-preview.6
+# Derivative 0.1.0-preview.7
 
 A signed and Apple-notarized preview for Apple Silicon Macs running macOS 14 or later.
 
 ## New in this preview
 
-- In-app updates through Sparkle 2: **Derivative → Check for Updates…** and Settings → General update preferences. Update archives and the HTTPS update feed are signed with Ed25519; the app and installer remain Developer ID signed and Apple-notarized. System profiling is disabled.
-- Preview.5 and earlier require one manual installation of this version. Future updater-enabled releases can be installed through the app.
-
-- Import bookmarks and browsing history through Settings → Import, with profile selection, a preview, and a destination Space. Chrome, Brave, Edge, Chromium, Arc's Chromium profiles, Firefox, and exported bookmarks HTML are supported. Imported bookmarks become pinned tabs in folders; existing favorites stay intact.
-- Import password CSVs through Derivative's native settings, with progress, results, and per-entry choices to keep or replace existing passwords. Chromium handles parsing and encrypted storage. Passwords stay separate for each Space, and selected saved credentials autofill in embedded tabs.
-- Explain locked history databases, including Arc's exclusive lock while running. Preview keeps any readable bookmarks and offers a retry. Quit the source browser completely with ⌘Q to include its history.
+- Cleaner browser chrome with soft neutral surfaces, subtle pastel Space accents, quieter borders, and simpler favorite highlights in light and dark themes.
+- More responsive ⌘T and new-tab search: native text editing updates immediately, suggestion matching runs in the background, and favicon decoding stays off the UI thread.
+- Result lists scroll for keyboard navigation without moving underneath a hovering pointer. Enter uses the current text even when a suggestion update is pending.
+- Safer reuse of the pinned updater framework during concurrent builds.
 
 ## Install or update
 
-Quit Derivative, open the DMG, and drag Derivative to Applications. Replace the existing app when prompted. Your current browsing data is kept. The installer retains the pastel drag-to-Applications layout.
+On preview.6 or later, choose **Derivative → Check for Updates…**. For a manual installation, quit Derivative, open the DMG, and drag Derivative to Applications, replacing the existing app. Existing browsing data is kept. Users on preview.5 or earlier need this one manual installation to enable in-app updates.
 
 The application and DMG are Developer ID signed and notarized by Apple, with tickets attached. macOS may still show its normal downloaded-app confirmation.
 
