@@ -37,6 +37,11 @@ import Foundation
         restored.remove(work); assert(restored.active == nil && restored.state.tabs.count == 1)
         assert(restored.open("javascript:alert(1)") == nil)
         assert(SavedBrowserState.resolve("file:///tmp/private", engine: "google") == nil)
+        assert(SavedBrowserState.resolve("derivative://settings", engine: "google")?.absoluteString == "derivative://settings")
+        assert(SavedBrowserState.resolve("chrome://settings", engine: "google")?.absoluteString == "derivative://settings")
+        assert(SavedBrowserState.displayAddress("derivative://settings") == "derivative://settings")
+        assert(SavedBrowserState.webURL("chrome://settings") == nil)
+        assert(SavedBrowserState.webURL("derivative://settings") == nil)
         assert(SavedBrowserState.resolve("localhost:8123", engine: "google")?.absoluteString == "http://localhost:8123")
         assert(SavedBrowserState.resolve("two words", engine: "duckduckgo")?.host == "duckduckgo.com")
         var dirty = restored.state

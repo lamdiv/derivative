@@ -39,6 +39,8 @@ std::string selected, splitFirst, splitSecond;
 std::map<std::string, CefRefPtr<CefBrowser>> passwordManagers;
 std::set<std::string> pendingPasswordManagers;
 bool closingPasswordManagers = false;
+std::map<std::string, CefRefPtr<CefBrowser>> internalPages;
+bool closingInternalPages = false;
 class PasswordManagerClient;
 std::map<std::string, PasswordManagerClient*> passwordManagerClients;
 struct PasswordImportJob { std::string token, path; std::vector<int> replace; bool continuation = false; };
@@ -105,11 +107,17 @@ void Publish(const std::string& id) {
 }
 void FinishIfClosed() {
   if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Close status: %zu pages, quitting=%d\n", pages.size(), quitting);
-  if (quitting && pages.empty() && (!passwordManagers.empty() || !pendingPasswordManagers.empty())) {
+  if (quitting && pages.empty() && (!passwordManagers.empty() || !pendingPasswordManagers.empty() || !internalPages.empty())) {
     if (!closingPasswordManagers) {
       closingPasswordManagers = true;
       std::vector<CefRefPtr<CefBrowser>> closing;
       for (const auto& [profile, browser] : passwordManagers) closing.push_back(browser);
+      for (auto browser : closing) browser->GetHost()->CloseBrowser(true);
+    }
+    if (!closingInternalPages) {
+      closingInternalPages = true;
+      std::vector<CefRefPtr<CefBrowser>> closing;
+      for (const auto& [key, browser] : internalPages) closing.push_back(browser);
       for (auto browser : closing) browser->GetHost()->CloseBrowser(true);
     }
     return;
@@ -161,13 +169,14 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   }
   void OnGotFocus(CefRefPtr<CefBrowser>) override { if (selected != id_ && Visible(id_)) DerivativePageFocused(id_.c_str()); }
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
-    auto& page = pages.at(id_); page.browser = browser;
+    auto found = pages.find(id_); if (found == pages.end()) { browser->GetHost()->CloseBrowser(false); return; }
+    auto& page = found->second; page.browser = browser;
     page.view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(browser->GetHost()->GetWindowHandle());
     page.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
+    if (quitting || page.closing) { browser->GetHost()->CloseBrowser(false); return; }
     DerivativeLayoutPages();
     if (selected == id_) browser->GetHost()->SetFocus(true);
     Publish(id_);
-    if (quitting || page.closing) browser->GetHost()->CloseBrowser(false);
   }
   bool DoClose(CefRefPtr<CefBrowser> browser) override {
     if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Closing native tab %s\n", id_.c_str());
@@ -225,13 +234,17 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   }
   void OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool fullscreen) override { DerivativeWebsiteFullscreen(fullscreen); }
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
-    pages.at(id_).title = title.ToString(); Publish(id_);
+    auto found = pages.find(id_); if (found == pages.end()) return;
+    found->second.title = title.ToString(); Publish(id_);
   }
   void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString& url) override {
-    if (frame->IsMain()) { pages.at(id_).url = url.ToString(); Publish(id_); }
+    if (!frame->IsMain()) return;
+    auto found = pages.find(id_); if (found == pages.end()) return;
+    found->second.url = url.ToString(); Publish(id_);
   }
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override {
-    auto& page = pages.at(id_); page.loading = loading; page.back = back; page.forward = forward;
+    auto found = pages.find(id_); if (found == pages.end()) return;
+    auto& page = found->second; page.loading = loading; page.back = back; page.forward = forward;
     if (auto entry = browser->GetHost()->GetVisibleNavigationEntry()) {
       page.url = entry->GetURL().ToString();
       if (!entry->GetTitle().empty()) page.title = entry->GetTitle().ToString();
@@ -442,6 +455,50 @@ class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
   IMPLEMENT_REFCOUNTING(PasswordManagerClient);
 };
 
+class InternalPageClient final : public CefClient, public CefLifeSpanHandler,
+    public CefRequestHandler, public CefDisplayHandler {
+ public:
+  InternalPageClient(std::string key, std::string name) : key_(std::move(key)), name_(std::move(name)) {}
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool) override {
+    if (!frame->IsMain()) return false;
+    CefURLParts parts;
+    if (!CefParseURL(request->GetURL(), parts)) return true;
+    const std::string scheme = CefString(&parts.scheme);
+    if (scheme == "derivative") {
+      std::string url = request->GetURL().ToString();
+      url.replace(0, 10, "chrome");
+      browser->GetMainFrame()->LoadURL(url);
+      return true;
+    }
+    return scheme != "chrome" && scheme != "devtools";
+  }
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString&, WindowOpenDisposition, bool) override { return true; }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, WindowOpenDisposition, bool,
+      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override { return true; }
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+    if (internalPages.count(key_)) { browser->GetHost()->CloseBrowser(true); return; }
+    internalPages[key_] = browser;
+    if (quitting) browser->GetHost()->CloseBrowser(true);
+  }
+  void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString& title) override {
+    NSView* view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(browser->GetHost()->GetWindowHandle());
+    std::string label = title.ToString();
+    if (label.empty()) label = "Settings";
+    view.window.title = [NSString stringWithFormat:@"%s — %s — Derivative", label.c_str(), name_.c_str()];
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+    auto found = internalPages.find(key_);
+    if (found != internalPages.end() && found->second->GetIdentifier() == browser->GetIdentifier()) internalPages.erase(found);
+    FinishIfClosed();
+  }
+ private:
+  const std::string key_, name_;
+  IMPLEMENT_REFCOUNTING(InternalPageClient);
+};
+
 class BrowserApp final : public CefApp, public CefBrowserProcessHandler {
  public:
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
@@ -475,7 +532,11 @@ extern "C" void DerivativeLayoutPages() {
   CEF_REQUIRE_UI_THREAD();
   for (auto& [key, page] : pages) {
     if (!page.view) continue;
-    if (!Visible(key)) { page.view.hidden = YES; [page.view removeFromSuperview]; continue; }
+    if (!Visible(key)) {
+      if (!page.view.hidden) page.view.hidden = YES;
+      if (page.view.superview != nil) [page.view removeFromSuperview];
+      continue;
+    }
     if (page.view.superview != host) [host addSubview:page.view];
     NSRect frame = host.bounds;
     if (!splitFirst.empty() && !splitSecond.empty()) {
@@ -483,9 +544,10 @@ extern "C" void DerivativeLayoutPages() {
       if (key == splitFirst) frame.size.width = left;
       else { frame.origin.x = left+6; frame.size.width -= left+6; }
     }
-    page.view.frame = frame;
-    page.view.autoresizingMask = splitFirst.empty() ? NSViewWidthSizable|NSViewHeightSizable : NSViewNotSizable;
-    page.view.hidden = NO;
+    if (!NSEqualRects(page.view.frame, frame)) page.view.frame = frame;
+    const NSAutoresizingMaskOptions mask = splitFirst.empty() ? NSViewWidthSizable|NSViewHeightSizable : NSViewNotSizable;
+    if (page.view.autoresizingMask != mask) page.view.autoresizingMask = mask;
+    if (page.view.hidden) page.view.hidden = NO;
   }
 }
 extern "C" void DerivativeSetSplit(const char* first, const char* second, double ratio) {
@@ -636,6 +698,24 @@ bool OpenPasswords(const char* space, const char* name, bool hidden) {
   return true;
 }
 extern "C" bool DerivativeOpenPasswords(const char* space, const char* name) { return OpenPasswords(space, name, false); }
+extern "C" bool DerivativeOpenInternalPage(const char* space, const char* name, const char* url) {
+  CEF_REQUIRE_UI_THREAD();
+  if (quitting || !space || !url) return false;
+  const std::string profile(space);
+  auto context = Context(profile); if (!context) return false;
+  CefURLParts parts;
+  if (!CefParseURL(url, parts) || CefString(&parts.scheme) != "chrome" || CefString(&parts.host).empty()) return false;
+  const std::string key = profile + "|" + std::string(url);
+  if (auto found = internalPages.find(key); found != internalPages.end()) {
+    NSView* view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(found->second->GetHost()->GetWindowHandle());
+    if (!getenv("DERIVATIVE_NATIVE_AUTOMATED")) [view.window makeKeyAndOrderFront:nil];
+    return true;
+  }
+  CefWindowInfo info; info.runtime_style = CEF_RUNTIME_STYLE_CHROME;
+  info.hidden = getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
+  CefBrowserSettings settings;
+  return CefBrowserHost::CreateBrowser(info, new InternalPageClient(key, name ? name : ""), url, settings, nullptr, context);
+}
 extern "C" bool DerivativeImportPasswords(const char* space, const char* name, const char* path, const char* token) {
   const std::string profile(space);
   if (passwordImportJobs.count(profile) || quitting || !path || !*path) return false;

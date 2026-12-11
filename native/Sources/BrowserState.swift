@@ -149,8 +149,19 @@ struct SavedBrowserState: Codable, Equatable {
     }
     static func displayAddress(_ text: String) -> String {
         guard let parts = URLComponents(string: text), var host = parts.host, !host.isEmpty else { return text }
+        if parts.scheme?.lowercased() == "derivative" { return text }
         if host.lowercased().hasPrefix("www.") { host = String(host.dropFirst(4)) }
         return host + (parts.port.map { ":\($0)" } ?? "")
+    }
+    static func internalURL(_ text: String) -> URL? {
+        guard let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(), ["derivative", "chrome"].contains(scheme),
+              let host = url.host?.lowercased(), !host.isEmpty,
+              host.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil else { return nil }
+        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        parts?.scheme = "derivative"
+        parts?.host = host
+        return parts?.url
     }
     static func webURL(_ text: String) -> URL? {
         guard let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { return nil }
@@ -159,6 +170,7 @@ struct SavedBrowserState: Codable, Equatable {
     static func resolve(_ input: String, engine: String) -> URL? {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return nil }
+        if let internalTarget = internalURL(value) { return internalTarget }
         if value.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) != nil && !value.hasPrefix("localhost:") && value.range(of: "^[^/:]+\\.[^/:]+:[0-9]+", options: .regularExpression) == nil {
             return webURL(value)
         }
@@ -199,10 +211,14 @@ struct SavedBrowserState: Codable, Equatable {
     }
     func persist() {
         pending?.cancel()
-        guard let data = try? JSONEncoder().encode(state) else { return }
+        let snapshot = state
         let file = file
         let work = DispatchWorkItem {
-            do { try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try data.write(to: file, options: .atomic) }
+            do {
+                let data = try JSONEncoder().encode(snapshot)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+            }
             catch { NSLog("Derivative metadata: %@", error.localizedDescription) }
         }
         pending = work; writes.asyncAfter(deadline: .now()+0.2, execute: work)
@@ -281,13 +297,23 @@ struct SavedBrowserState: Codable, Equatable {
     }
     func update(_ id: String, title: String, url: String, loading: Bool, back: Bool, forward: Bool) {
         guard let index = state.tabs.firstIndex(where: { $0.id == id }) else { return }
-        state.tabs[index].title = title; state.tabs[index].loading = loading
-        state.tabs[index].canBack = back; state.tabs[index].canForward = forward
-        if SavedBrowserState.webURL(url) != nil { state.tabs[index].url = url }
-        if !loading && SavedBrowserState.webURL(url) != nil {
-            state.history.removeAll { $0.url == url }
-            state.history.insert(BrowserHistory(url: url, title: title, visitedAt: Date().timeIntervalSince1970), at: 0)
-            state.history = Array(state.history.prefix(2000)); persist()
+        let validURL = SavedBrowserState.webURL(url) != nil
+        let nextURL = validURL ? url : state.tabs[index].url
+        let unchanged = state.tabs[index].title == title && state.tabs[index].loading == loading &&
+            state.tabs[index].canBack == back && state.tabs[index].canForward == forward && state.tabs[index].url == nextURL
+        if !unchanged {
+            state.tabs[index].title = title; state.tabs[index].loading = loading
+            state.tabs[index].canBack = back; state.tabs[index].canForward = forward
+            state.tabs[index].url = nextURL
+        }
+        if !loading && validURL {
+            let alreadyLatest = state.history.first?.url == url && state.history.first?.title == title
+            if !alreadyLatest {
+                state.history.removeAll { $0.url == url }
+                state.history.insert(BrowserHistory(url: url, title: title, visitedAt: Date().timeIntervalSince1970), at: 0)
+                if state.history.count > 2000 { state.history = Array(state.history.prefix(2000)) }
+                persist()
+            }
         }
     }
 }

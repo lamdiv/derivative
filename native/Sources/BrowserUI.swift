@@ -150,8 +150,16 @@ import QuartzCore
                 guard let self, event.window === self.window else { return }
                 if event.type == .keyDown, self.handleKey(event) { consumed = true; return }
                 if event.type == .flagsChanged, !event.modifierFlags.contains(.control), !self.model.recentIDs.isEmpty { self.commitRecent(); return }
-                if event.type == .mouseMoved && NSEvent.pressedMouseButtons & 1 == 0 { self.model.dragging = nil; self.model.dropTarget = nil }
-                if event.type == .leftMouseUp { DispatchQueue.main.async { self.model.dragging = nil; self.model.dropTarget = nil } }
+                if event.type == .mouseMoved && NSEvent.pressedMouseButtons & 1 == 0 {
+                    if self.model.dragging != nil { self.model.dragging = nil }
+                    if self.model.dropTarget != nil { self.model.dropTarget = nil }
+                }
+                if event.type == .leftMouseUp {
+                    DispatchQueue.main.async {
+                        if self.model.dragging != nil { self.model.dragging = nil }
+                        if self.model.dropTarget != nil { self.model.dropTarget = nil }
+                    }
+                }
                 let point = self.root.convert(event.locationInWindow, from: nil)
                 if event.type == .scrollWheel {
                     consumed = self.handleSidebarScroll(event, point: point); if consumed { return }
@@ -187,18 +195,27 @@ import QuartzCore
         sidebar.frame = NSRect(x: onRight ? bounds.width-width-8 : 8, y: 8, width: width, height: bounds.height-16)
         sidebarContent.frame = sidebar.bounds
         sidebar.isHidden = !model.pinned && !revealed && !sidebarHiding
-        if !sidebar.isHidden { root.addSubview(sidebar, positioned: .above, relativeTo: pageHost) }
+        if !sidebar.isHidden,
+           let pageIndex = root.subviews.firstIndex(of: pageHost),
+           let sidebarIndex = root.subviews.firstIndex(of: sidebar),
+           sidebarIndex < pageIndex {
+            root.addSubview(sidebar, positioned: .above, relativeTo: pageHost)
+        }
         sidebarResizeHandle.frame = NSRect(x: onRight ? sidebar.frame.minX-6 : sidebar.frame.maxX-2, y: sidebar.frame.minY+14, width: 8, height: max(0, sidebar.frame.height-28))
         sidebarResizeHandle.isHidden = sidebar.isHidden || sidebarTransitioning || searchPanel != nil || auxiliaryPanel != nil
-        root.addSubview(sidebarResizeHandle, positioned: .above, relativeTo: sidebar)
+        if !sidebarResizeHandle.isHidden,
+           let sidebarIndex = root.subviews.firstIndex(of: sidebar),
+           let handleIndex = root.subviews.firstIndex(of: sidebarResizeHandle),
+           handleIndex < sidebarIndex {
+            root.addSubview(sidebarResizeHandle, positioned: .above, relativeTo: sidebar)
+        }
         zoomIndicator.frame = NSRect(x: pageHost.frame.midX-64, y: pageHost.frame.minY+16, width: 128, height: 44)
-        root.addSubview(zoomIndicator, positioned: .above, relativeTo: pageHost)
         scrim.frame = bounds
         layoutSearchPanel()
         if let panel = auxiliaryPanel {
             scrim.frame = bounds
-            root.addSubview(scrim, positioned: .above, relativeTo: sidebar)
-            root.addSubview(panel, positioned: .above, relativeTo: scrim)
+            if scrim.superview != root { root.addSubview(scrim, positioned: .above, relativeTo: sidebar) }
+            if panel.superview != root { root.addSubview(panel, positioned: .above, relativeTo: scrim) }
             let width = min(overlayKind == "recent" ? 460.0 : 660.0, bounds.width-48)
             let height = min(overlayKind == "recent" ? Double(model.recentIDs.count)*54+60 : 620, bounds.height-80)
             panel.frame = NSRect(x: (bounds.width-width)/2, y: max(40, (bounds.height-height)/2), width: width, height: height)
@@ -206,7 +223,7 @@ import QuartzCore
         splitDivider.isHidden = model.splitIDs.count != 2
         if !splitDivider.isHidden {
             splitDivider.frame = NSRect(x: (pageHost.bounds.width-6)*splitRatio, y: 0, width: 6, height: pageHost.bounds.height)
-            pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil)
+            if pageHost.subviews.last !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
         }
         if ready { DerivativeLayoutPages(); layoutErrors() }
         alignWindowButtons()
@@ -410,13 +427,30 @@ import QuartzCore
     func navigate(_ text: String, newTab: Bool) {
         guard let url = SavedBrowserState.resolve(text, engine: store.state.preferences.searchEngine) else { NSSound.beep(); return }
         model.error = ""; closeSearch(focus: false)
+        if url.scheme?.lowercased() == "derivative" {
+            let host = url.host?.lowercased() ?? ""
+            if host == "password-manager" || host == "passwords" {
+                perform("passwords")
+                return
+            }
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            parts?.scheme = "chrome"
+            let chromeURL = parts?.url?.absoluteString ?? "chrome://\(host)"
+            let space = store.space
+            let opened = space.id.withCString { id in space.name.withCString { name in chromeURL.withCString { target in DerivativeOpenInternalPage(id, name, target) } } }
+            if !opened { model.error = "Couldn't open \(url.absoluteString). Please try again." }
+            return
+        }
         if newTab || store.active == nil { store.open(url.absoluteString); showActive() }
         else { url.absoluteString.withCString { DerivativeNavigate($0) }; DerivativeFocusPage() }
     }
     func update(_ id: String, title: String, url: String, loading: Bool, back: Bool, forward: Bool) {
         store.update(id, title: title, url: url, loading: loading, back: back, forward: forward)
         if loading, let index = store.state.tabs.firstIndex(where: { $0.id == id }), store.state.tabs[index].error != nil { store.state.tabs[index].error = nil; layoutErrors() }
-        if id == store.state.activeTabId { window.title = "\(title) — Derivative" }
+        if id == store.state.activeTabId {
+            let nextTitle = "\(title) — Derivative"
+            if window.title != nextTitle { window.title = nextTitle }
+        }
     }
     func windowDidResize(_ notification: Notification) {
         if !fullscreenTransitioning && window.styleMask.contains(.fullScreen) == false && ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_AUTOMATED"] != "1" {

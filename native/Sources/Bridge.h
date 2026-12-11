@@ -39,6 +39,7 @@ const char* DerivativeContextMenuSnapshot(void);
 bool DerivativeTestContextCommand(int command);
 bool DerivativeHasDevTools(void);
 bool DerivativeOpenPasswords(const char* space, const char* name);
+bool DerivativeOpenInternalPage(const char* space, const char* name, const char* url);
 int DerivativePasswordWindowCount(void);
 bool DerivativeImportPasswords(const char* space, const char* name, const char* path, const char* token);
 bool DerivativeContinuePasswordImport(const char* space, const char* selected, const char* token);

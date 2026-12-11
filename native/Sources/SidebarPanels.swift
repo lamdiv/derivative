@@ -60,7 +60,7 @@ struct SidebarDownloads: View {
             } else {
                 ScrollView {
                     VStack(spacing: 7) {
-                        ForEach(model.downloads.reversed()) { item in
+                        ForEach(model.downloads) { item in
                             HStack(spacing: 10) {
                                 Image(systemName: "doc").font(.system(size: 18)).foregroundStyle(model.accent)
                                     .frame(width: 30, height: 34)
