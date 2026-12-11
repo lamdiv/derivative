@@ -47,8 +47,15 @@ extension BrowserController {
         guard ready, SavedBrowserState.webURL(url) != nil else { return }
         closePeek(keep: false, animated: false)
         closeOverlay(focus: false)
-        let tab = BrowserTab(id: "peek-" + UUID().uuidString.prefix(8).lowercased(), spaceId: store.state.activeSpaceId, url: url, title: URL(string: url)?.host ?? url, lastActive: Date().timeIntervalSince1970)
-        peekTab = tab; model.peekTitle = ""; model.peekURL = url
+        let tab: BrowserTab
+        if let warm = peekPrewarm, warm.url == url, warm.spaceId == store.state.activeSpaceId {
+            // Already loading (or loaded) since ⇧ was held over the link.
+            peekPrewarmWork?.cancel(); peekPrewarm = nil; tab = warm
+        } else {
+            discardPeekPrewarm()
+            tab = BrowserTab(id: "peek-" + UUID().uuidString.prefix(8).lowercased(), spaceId: store.state.activeSpaceId, url: url, title: URL(string: url)?.host ?? url, lastActive: Date().timeIntervalSince1970)
+        }
+        peekTab = tab; model.peekTitle = tab.title == (URL(string: url)?.host ?? url) ? "" : tab.title; model.peekURL = url
         let scrim = PeekScrim(); scrim.wantsLayer = true
         scrim.layer?.backgroundColor = NSColor.black.withAlphaComponent(model.dark ? 0.45 : 0.28).cgColor
         scrim.onClick = { [weak self] in self?.closePeek(keep: false) }
@@ -105,6 +112,25 @@ extension BrowserController {
             tab.id.withCString { DerivativeClosePage($0) }
             if let active = store.state.activeTabId { active.withCString { DerivativeSelectPage($0) } }
         }
+    }
+    /// Holding ⇧ over a link starts loading it out of sight, so the peek card
+    /// appears with the page already drawn.
+    func prewarmPeek(_ url: String) {
+        guard ready, peekTab == nil, SavedBrowserState.webURL(url) != nil else { return }
+        if peekPrewarm?.url == url { peekPrewarmWork?.cancel(); return }
+        discardPeekPrewarm()
+        let tab = BrowserTab(id: "peek-" + UUID().uuidString.prefix(8).lowercased(), spaceId: store.state.activeSpaceId, url: url, title: URL(string: url)?.host ?? url, lastActive: Date().timeIntervalSince1970)
+        peekPrewarm = tab; ensurePage(tab)
+    }
+    func discardPeekPrewarm(after delay: Double = 0) {
+        peekPrewarmWork?.cancel()
+        guard let tab = peekPrewarm else { return }
+        let work = DispatchWorkItem { [weak self] in
+            guard let self, self.peekPrewarm?.id == tab.id else { return }
+            self.peekPrewarm = nil; tab.id.withCString { DerivativeClosePage($0) }
+        }
+        peekPrewarmWork = work
+        if delay <= 0 { work.perform() } else { DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work) }
     }
     /// Links handed over by macOS (Derivative as the default browser, or `open -a`).
     func application(_ application: NSApplication, open urls: [URL]) {

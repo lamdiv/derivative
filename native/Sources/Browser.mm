@@ -38,7 +38,7 @@ struct Page {
   int sleepProbe = 0;       // Pending DevTools probe that checks the page is safe to sleep.
   int audioProbe = 0;       // Pending DevTools probe that checks for playing media.
   bool audible = false, muted = false;
-  bool peekShown = false;   // The peek card has faded in once.
+  bool peekShown = false, peekRevealed = false;   // The peek card's fade-in has started / finished.
 };
 std::map<std::string, Page> pages;
 std::map<std::string, CefRefPtr<CefRequestContext>> contexts;
@@ -67,6 +67,7 @@ class CancelDownloadTask final : public CefTask {
 std::string peekPage;
 NSRect peekFrame = NSZeroRect;
 bool Visible(const std::string& id) { return id == selected || id == splitFirst || id == splitSecond || (!peekPage.empty() && id == peekPage); }
+void RevealPeek(const std::string& id, double delay);
 bool quitting = false, exiting = false;
 class Completion final : public CefCompletionCallback {
  public:
@@ -340,6 +341,7 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override {
     auto found = pages.find(id_); if (found == pages.end()) return;
     auto& page = found->second; page.loading = loading; page.back = back; page.forward = forward;
+    if (!loading && id_ == peekPage && page.peekShown) RevealPeek(id_, 0.03);
     if (auto entry = browser->GetHost()->GetVisibleNavigationEntry()) {
       page.url = entry->GetURL().ToString();
       if (!entry->GetTitle().empty()) page.title = entry->GetTitle().ToString();
@@ -608,6 +610,24 @@ class BrowserApp final : public CefApp, public CefBrowserProcessHandler {
  private:
   IMPLEMENT_REFCOUNTING(BrowserApp);
 };
+void RevealPeek(const std::string& id, double delay) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+    auto found = pages.find(id);
+    if (found == pages.end() || id != peekPage || !found->second.view || found->second.peekRevealed) return;
+    found->second.peekRevealed = true;
+    NSView* card = found->second.view;
+    const bool still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+    if (!still) {
+      CABasicAnimation* rise = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+      rise.fromValue = @(-10); rise.toValue = @0; rise.duration = 0.22;
+      rise.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.2 :0.9 :0.3 :1];
+      [card.layer addAnimation:rise forKey:@"peekRise"];
+    }
+    [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+      context.duration = still ? 0 : 0.18; card.animator.alphaValue = 1;
+    }];
+  });
+}
 } // namespace
 
 extern "C" void DerivativeCreatePage(const char* id, const char* space, const char* url) {
@@ -618,7 +638,10 @@ extern "C" void DerivativeCreatePage(const char* id, const char* space, const ch
   if (!Context(profile)) return;
   auto& page = pages[id]; page.space = space; page.url = url; page.title = url; page.loading = true;
   CefWindowInfo info;
-  info.SetAsChild(CAST_NSVIEW_TO_CEF_WINDOW_HANDLE(host), CefRect(0, 0, host.bounds.size.width, host.bounds.size.height));
+  const bool peek = std::string(id).rfind("peek-", 0) == 0;
+  const NSRect start = peek && !NSIsEmptyRect(peekFrame) ? peekFrame : host.bounds;
+  info.SetAsChild(CAST_NSVIEW_TO_CEF_WINDOW_HANDLE(host), CefRect(start.origin.x, start.origin.y, start.size.width, start.size.height));
+  if (peek) info.hidden = true;  // Peek cards (and hover preloads) appear only once they have drawn.
   info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
   CefBrowserSettings settings;
   if (!CefBrowserHost::CreateBrowser(info, new BrowserClient(id), url, settings, nullptr, contexts.at(profile))) {
@@ -643,23 +666,11 @@ extern "C" void DerivativeLayoutPages() {
       if (!NSEqualRects(page.view.frame, peekFrame)) page.view.frame = peekFrame;
       page.view.autoresizingMask = NSViewNotSizable;
       if (!page.peekShown) {
-        // Fade the card in once the page has had a moment to paint, instead of
-        // flashing an empty white rectangle.
+        // Keep the card invisible until the page has drawn, so it never flashes
+        // a blank rectangle; a preloaded page reveals at once.
         page.peekShown = true; page.view.alphaValue = 0;
-        __weak NSView* view = page.view;
-        const bool still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.09 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-          NSView* card = view; if (!card) return;
-          if (!still) {
-            CABasicAnimation* rise = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
-            rise.fromValue = @(-14); rise.toValue = @0; rise.duration = 0.24;
-            rise.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.2 :0.9 :0.3 :1];
-            [card.layer addAnimation:rise forKey:@"peekRise"];
-          }
-          [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
-            context.duration = still ? 0 : 0.2; card.animator.alphaValue = 1;
-          }];
-        });
+        if (!page.loading) RevealPeek(key, 0.02);
+        else RevealPeek(key, 0.9);
       }
       if (page.view.hidden) page.view.hidden = NO;
       continue;

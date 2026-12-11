@@ -74,6 +74,8 @@ import QuartzCore
     var zoomIndicator: ZoomIndicatorHost!
     var linkStatus: LinkStatusHost!
     var linkStatusWork: DispatchWorkItem?
+    var peekPrewarm: BrowserTab?
+    var peekPrewarmWork: DispatchWorkItem?
     var linkStatusLastShown = Date.distantPast
     var zoomDismiss: DispatchWorkItem?
     var zoomIndicatorGeneration = 0
@@ -169,6 +171,7 @@ import QuartzCore
                 if event.type == .flagsChanged, !self.model.linkStatusText.isEmpty {
                     let flags = event.modifierFlags.intersection([.command, .shift])
                     if self.model.hoverModifiers != flags { self.model.hoverModifiers = flags; DispatchQueue.main.async { self.layoutLinkStatus() } }
+                    if flags == .shift { self.prewarmPeek(self.model.hoverLink) }
                 }
                 if event.type == .flagsChanged, !event.modifierFlags.contains(.control), !self.model.recentIDs.isEmpty { self.commitRecent(); return }
                 if event.type == .mouseMoved && NSEvent.pressedMouseButtons & 1 == 0 {
@@ -498,6 +501,7 @@ import QuartzCore
     }
     func update(_ id: String, title: String, url: String, loading: Bool, back: Bool, forward: Bool) {
         if id == peekTab?.id { if model.peekTitle != title { model.peekTitle = title }; if model.peekURL != url { model.peekURL = url }; return }
+        if id == peekPrewarm?.id { peekPrewarm?.title = title; return }
         store.update(id, title: title, url: url, loading: loading, back: back, forward: forward)
         if loading, let index = store.state.tabs.firstIndex(where: { $0.id == id }), store.state.tabs[index].error != nil { store.state.tabs[index].error = nil; layoutErrors() }
         if id == store.state.activeTabId {

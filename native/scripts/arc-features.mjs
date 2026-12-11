@@ -51,6 +51,13 @@ try{
   await waitFor(async()=>{const s=await snapshot();return s.state.tabs.some(t=>t.url===address+'/stale')&&s.state.archive.length===0;},'restore from archive');
   // Peek: opens as a card over the page, not in the sidebar; close discards it, keep adopts it.
   const count=(await snapshot()).state.tabs.length;
+  // Holding ⇧ over a link preloads it, so the card opens with the page already there.
+  await command(driver,'peek.prewarm',{url:address+'/peek0'});
+  let warm;await waitFor(async()=>{const s=await snapshot();warm=s.peekPrewarmID;return s.peekPrewarmTitle==='Page /peek0';},'prewarm did not load');
+  await command(driver,'peek.open',{url:address+'/peek0'});
+  s=await snapshot();assert.equal(s.peekID,warm,'peek reuses the preloaded page');assert.equal(s.peekTitle,'Page /peek0','preloaded title shows at once');
+  {const t=Date.now();await waitFor(async()=>(await snapshot()).peekCardAlpha>=0.99,'preloaded card did not appear');assert.ok(Date.now()-t<700,'preloaded card appears quickly');}
+  await command(driver,'peek.close');await waitFor(async()=>!(await snapshot()).peekOpen,'peek close');
   await command(driver,'peek.open',{url:address+'/peek1'});
   await waitFor(async()=>{const s=await snapshot();return s.peekOpen&&s.peekTitle==='Page /peek1';},'peek did not load');
   s=await snapshot();assert.equal(s.state.tabs.length,count,'peek must not add a sidebar tab');

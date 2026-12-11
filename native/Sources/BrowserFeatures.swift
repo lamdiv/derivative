@@ -257,6 +257,7 @@ import SwiftUI
         case "private.close": closePrivate()
         case "archive.run": archiveIdleTabs()
         case "peek.open": openPeek(values["url"] ?? "")
+        case "peek.prewarm": prewarmPeek(values["url"] ?? "")
         case "peek.keep": closePeek(keep: true)
         case "peek.close": closePeek(keep: false)
         case "command.newSpace":

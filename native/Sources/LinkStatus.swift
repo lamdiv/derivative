@@ -60,6 +60,7 @@ extension BrowserController {
         model.hoverLink = url
         linkStatusWork?.cancel()
         if url.isEmpty {
+            discardPeekPrewarm(after: 2)
             let work = DispatchWorkItem { [weak self] in
                 guard let self else { return }
                 self.model.linkStatusText = ""; self.linkStatusLastShown = Date(); self.layoutLinkStatus()
@@ -69,6 +70,7 @@ extension BrowserController {
             return
         }
         model.hoverModifiers = NSEvent.modifierFlags.intersection([.command, .shift])
+        if model.hoverModifiers == .shift { prewarmPeek(url) }
         let warm = !model.linkStatusText.isEmpty || Date().timeIntervalSince(linkStatusLastShown) < 0.6
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.model.hoverLink == url else { return }
