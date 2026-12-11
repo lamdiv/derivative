@@ -71,6 +71,16 @@ try{
   await command(driver,'splitDrop',{id:b.id,left:false});
   await waitFor(async()=>{const s=await snapshot();return s.splitIDs.join()===[a.id,b.id].join()&&s.state.activeTabId===b.id;},'drop on the right half did not split');
   await command(driver,'split.close');}
+  // The split group stays where its tab is in the list instead of jumping to the top.
+  {const tabs=(await snapshot()).state.tabs.filter(t=>!t.pinned&&!t.favoriteId);assert.ok(tabs.length>=3);
+  const last=tabs[tabs.length-1],first=tabs[0];
+  await command(driver,'selectTab',{id:last.id});await command(driver,'split.open',{id:first.id});
+  await waitFor(async()=>(await snapshot()).splitIDs.length===2,'split for ordering');
+  const rows=(await snapshot()).sidebarControls;const y=id=>rows.find(r=>r.label==='sidebar-tab-select:'+id)?.bounds.y;
+  const group=rows.find(r=>r.label==='sidebar-tab-split');assert.ok(group,'split group renders');
+  const middle=tabs.filter(t=>t.id!==last.id&&t.id!==first.id);
+  assert.ok(middle.length&&middle.every(t=>y(t.id)<group.bounds.y),'split group stays at its tab\'s place (bottom), not the top');
+  await command(driver,'split.close');}
   // Restore across a restart: close a tab, split two tabs, quit and relaunch.
   const kept=(await snapshot()).state.tabs;const a=kept.find(t=>t.url===address+'/fresh'),b=kept.find(t=>t.url===address+'/other');
   await command(driver,'selectTab',{id:a.id});await command(driver,'split.open',{id:b.id});

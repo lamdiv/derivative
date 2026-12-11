@@ -1,5 +1,25 @@
 import SwiftUI
 
+/// A sidebar row: a tab, or the split group standing where its anchor tab sits.
+struct SidebarRow: Identifiable { var id: String; var tab: BrowserTab? }
+/// Rows for one sidebar section, keeping the split group in place instead of
+/// moving it to the top. The group sits where the split's anchor (the tab you
+/// were on) sits.
+@MainActor func sidebarRows(_ model: BrowserModel, _ belongs: (BrowserTab) -> Bool) -> [SidebarRow] {
+    let split = model.splitIDs
+    let anchor = model.store.state.tabs.first { $0.id == split.first }
+    let hostsSplit = split.count == 2 && anchor.map(belongs) == true
+    var rows: [SidebarRow] = [], placed = false
+    for tab in model.store.currentTabs where tab.favoriteId == nil && belongs(tab) {
+        if split.contains(tab.id) {
+            if hostsSplit && tab.id == anchor?.id { rows.append(SidebarRow(id: "split:"+split.joined(separator: "+"))); placed = true }
+            continue
+        }
+        rows.append(SidebarRow(id: tab.id, tab: tab))
+    }
+    if hostsSplit && !placed { rows.insert(SidebarRow(id: "split:"+split.joined(separator: "+")), at: 0) }
+    return rows
+}
 struct NativeSplitGroup: View {
     @ObservedObject var model: BrowserModel
     @SidebarRowState<String?> private var hoveredID = nil

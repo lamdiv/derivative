@@ -174,8 +174,9 @@ struct SidebarView: View {
                         if !pinnedEmpty {
                             VStack(alignment: .leading, spacing: 5) {
                                 groupLabel("Pinned", pinned: true)
-                                if splitAnchor?.pinned == true && splitAnchor?.folderId == nil { NativeSplitGroup(model: model) }
-                                ForEach(visibleTabs.filter { $0.pinned && $0.folderId == nil }) { NativeTabRow(model: model, tab: $0) }
+                                ForEach(sidebarRows(model, { $0.pinned && $0.folderId == nil })) { row in
+                                    if let tab = row.tab { NativeTabRow(model: model, tab: tab) } else { NativeSplitGroup(model: model).background { splitProbe() } }
+                                }
                                 ForEach(model.store.state.folders.filter { $0.spaceId == model.store.state.activeSpaceId }) { folder in FolderRow(model: model, folder: folder) }
                             }.frame(maxWidth: .infinity, alignment: .topLeading).padding(.bottom, 4).contentShape(Rectangle())
                                 .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "pinned", id: model.store.state.activeSpaceId))
@@ -193,8 +194,9 @@ struct SidebarView: View {
                         }
                         VStack(alignment: .leading, spacing: 5) {
                             groupLabel("Today", pinned: false)
-                            if splitAnchor?.pinned == false { NativeSplitGroup(model: model) }
-                            ForEach(visibleTabs.filter { !$0.pinned }) { NativeTabRow(model: model, tab: $0) }
+                            ForEach(sidebarRows(model, { !$0.pinned })) { row in
+                                if let tab = row.tab { NativeTabRow(model: model, tab: tab) } else { NativeSplitGroup(model: model).background { splitProbe() } }
+                            }
                             if model.store.active != nil {
                                 Button(action: model.newSearch) {
                                     Label("New tab", systemImage: "plus").font(.system(size: 12))
@@ -385,8 +387,9 @@ struct FolderRow: View {
                 .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "folder", id: folder.id))
                 .contextMenu { Button("Rename folder") { model.send("folder.rename", id: folder.id) }; Button("Remove folder · keep tabs") { model.store.deleteFolder(folder.id) } }
             if !folder.collapsed {
-                if model.store.state.tabs.first(where: { $0.id == model.splitIDs.first })?.folderId == folder.id { NativeSplitGroup(model: model).padding(.leading, 10) }
-                ForEach(model.store.currentTabs.filter { $0.folderId == folder.id && !model.splitIDs.contains($0.id) }) { NativeTabRow(model: model, tab: $0).padding(.leading, 10) }
+                ForEach(sidebarRows(model, { $0.folderId == folder.id })) { row in
+                    if let tab = row.tab { NativeTabRow(model: model, tab: tab).padding(.leading, 10) } else { NativeSplitGroup(model: model).background { splitProbe() }.padding(.leading, 10) }
+                }
                 if !model.store.currentTabs.contains(where: { $0.folderId == folder.id }) { Text("Drag tabs here").font(.system(size: 10)).foregroundStyle(.secondary).padding(10).frame(maxWidth: .infinity).onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "folder", id: folder.id)) }
             }
         }
@@ -517,6 +520,9 @@ struct SidebarDrop: DropDelegate {
         else { model.send("tab.place", id: source, ["spaceId": kind == "space" ? id : model.store.state.activeSpaceId, "pinned": String(kind != "today")]) }
         return true
     }
+}
+@ViewBuilder private func splitProbe() -> some View {
+    if ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] != nil { SidebarLayoutProbe(id: "sidebar-tab-split").allowsHitTesting(false) }
 }
 private struct SidebarLayoutProbe: NSViewRepresentable {
     var id = "sidebar-header-layout"
