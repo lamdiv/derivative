@@ -54,6 +54,9 @@ void DerivativeStopFind(void);
 void DerivativeFindResult(int count, int active, bool final);
 int DerivativeSleepIdlePages(double seconds);
 void DerivativeTabSlept(const char* id);
+void DerivativeProbeAudio(void);
+void DerivativeSetTabMuted(const char* id, bool muted);
+void DerivativeTabAudio(const char* id, bool audible, bool muted);
 #ifdef __cplusplus
 }
 #endif

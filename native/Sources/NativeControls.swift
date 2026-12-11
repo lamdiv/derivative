@@ -46,6 +46,8 @@ struct BrowserDownload: Identifiable {
     @Published var recentIDs: [String] = []
     @Published var recentIndex = 0
     @Published var sleepingIDs: Set<String> = []
+    @Published var audibleIDs: Set<String> = []
+    @Published var mutedIDs: Set<String> = []
     var action: (String, [String: String]) -> Void = { _, _ in }
     var search: () -> Void = {}
     var newSearch: () -> Void = {}
@@ -281,6 +283,14 @@ struct NativeTabRow: View {
                     .background { if ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] != nil { SidebarLayoutProbe(id: "sidebar-tab-select:"+tab.id).allowsHitTesting(false) } }
             }.accessibilityLabel("Select tab \(tab.title)")
                 .overlay { TabDragSurface(model: model, tabID: tab.id).accessibilityHidden(true) }
+            if model.audibleIDs.contains(tab.id) || model.mutedIDs.contains(tab.id) {
+                let muted = model.mutedIDs.contains(tab.id)
+                Button { model.send("tab.mute", id: tab.id, ["muted": String(!muted)]) } label: {
+                    Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill").font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(muted ? model.ink.opacity(0.45) : model.accent)
+                        .frame(width: 22, height: 34).contentShape(Rectangle())
+                }.accessibilityLabel(muted ? "Unmute tab \(tab.title)" : "Mute tab \(tab.title)").help(muted ? "Unmute tab" : "Mute tab")
+            }
             Button { model.closeTab(tab.id) } label: {
                 Image(systemName: "xmark").font(.system(size: 9, weight: .medium))
                     .foregroundStyle(closeHovered ? model.ink : model.ink.opacity(0.5))

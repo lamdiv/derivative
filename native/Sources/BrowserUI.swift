@@ -78,6 +78,7 @@ import QuartzCore
     var findBar: FindBar?
     var findTabID: String?
     var sleepTimer: Timer?
+    var audioTimer: Timer?
 
 
     override init() {

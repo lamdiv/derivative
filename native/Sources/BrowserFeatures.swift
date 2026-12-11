@@ -75,6 +75,8 @@ import SwiftUI
         sleepTimer?.invalidate()
         let env = ProcessInfo.processInfo.environment["DERIVATIVE_TAB_SLEEP_SECONDS"].flatMap(Double.init)
         let interval = env.map { max(1, $0 / 2) } ?? 60
+        audioTimer?.invalidate()
+        audioTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in MainActor.assumeIsolated { DerivativeProbeAudio() } }
         sleepTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -141,6 +143,7 @@ import SwiftUI
             hideWork?.cancel(); hideWork = nil; model.downloadsExpanded = false; model.siteControlsOpen.toggle()
         case "page.zoom": if let percent = Int(values["percent"] ?? "") { setPageZoom(percent) }
         case "page.mute": DerivativeSetPageMuted(values["muted"] == "true")
+        case "tab.mute": id.withCString { DerivativeSetTabMuted($0, values["muted"] == "true") }
         case "sidebar.toggle": toggleSidebar()
         case "tabs.clear": clearCurrentSpaceTabs()
         case "favorite.edit":
@@ -417,6 +420,12 @@ import SwiftUI
     let value = String(cString: id)
     currentController?.pendingMoves.removeValue(forKey: value)
     currentController?.cancelClearingTabs(value)
+}
+@_cdecl("DerivativeTabAudio") @MainActor func tabAudio(_ id: UnsafePointer<CChar>, _ audible: Bool, _ muted: Bool) {
+    guard let model = currentController?.model else { return }
+    let tab = String(cString: id)
+    if audible != model.audibleIDs.contains(tab) { if audible { model.audibleIDs.insert(tab) } else { model.audibleIDs.remove(tab) } }
+    if muted != model.mutedIDs.contains(tab) { if muted { model.mutedIDs.insert(tab) } else { model.mutedIDs.remove(tab) } }
 }
 @_cdecl("DerivativeTabSlept") @MainActor func tabSlept(_ id: UnsafePointer<CChar>) {
     currentController?.model.sleepingIDs.insert(String(cString: id))

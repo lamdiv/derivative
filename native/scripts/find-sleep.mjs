@@ -1,14 +1,15 @@
 // Find in page (⌘F) and idle tab sleep, on an isolated profile.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, rm, realpath } from 'node:fs/promises';
+import { mkdtemp, rm, realpath, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
 import { NativeTarget } from './target.mjs';
 import { command, waitFor } from './driver.mjs';
 
-const server=createServer((req,res)=>{res.setHeader('content-type','text/html');res.end(`<!doctype html><title>${req.url}</title><h1>Native tab ${req.url}</h1><p>apple banana apple cherry apple</p><textarea aria-label="Draft"></textarea>`);});
+const media=await readFile(resolve('native/Tests/Media/vp9-opus.webm'));
+const server=createServer((req,res)=>{if(req.url==='/clip.webm'){res.setHeader('content-type','video/webm');res.end(media);return;}if(req.url==='/music'){res.setHeader('content-type','text/html');res.end('<!doctype html><title>music</title><h1>Native tab /music</h1><video src="/clip.webm" loop></video>');return;}res.setHeader('content-type','text/html');res.end(`<!doctype html><title>${req.url}</title><h1>Native tab ${req.url}</h1><p>apple banana apple cherry apple</p><textarea aria-label="Draft"></textarea>`);});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const address=`http://127.0.0.1:${server.address().port}`;
 const profile=await mkdtemp(join(tmpdir(),'derivative-find-sleep-'));
@@ -51,6 +52,17 @@ try{
   assert.equal(s.loadedPages,2);
   await command(driver,'selectTab',{id:idle.id});await page('/idle');
   s=await snapshot();assert.ok(!s.sleepingIDs.includes(idle.id),'Selecting a sleeping tab wakes it');
+  // Audio indicator: a playing tab shows a speaker, and muting it sticks.
+  await command(driver,'submit',{input:address+'/music',newTab:true});const music=await page('/music');
+  await music.evaluate(()=>document.querySelector('video').play().then(()=>true),undefined,true);
+  const musicTab=(await snapshot()).state.tabs.find(t=>t.url.endsWith('/music'));
+  await waitFor(async()=>(await snapshot()).audibleIDs.includes(musicTab.id),'Playing tab did not show the audio indicator');
+  await command(driver,'tabMute',{id:musicTab.id,muted:true});
+  await waitFor(async()=>(await snapshot()).mutedIDs.includes(musicTab.id),'Muting the tab did not stick');
+  await music.evaluate(()=>{document.querySelector('video').pause();return true;});
+  await command(driver,'tabMute',{id:musicTab.id,muted:false});
+  await waitFor(async()=>{const s=await snapshot();return !s.audibleIDs.includes(musicTab.id)&&!s.mutedIDs.includes(musicTab.id);},'Paused, unmuted tab kept its audio indicator');
+  console.log('PASS: audio indicator follows playback and per-tab mute.');
   console.log('PASS: find in page counts and steps through matches; idle background tabs sleep, keep their place, skip unsaved edits, and wake on selection.');
 }catch(error){console.error(logs.slice(-3000));throw error;}
 finally{for(const t of targets)t.close();const exited=new Promise(r=>app.once('exit',r));app.kill();await exited;server.close();await rm(profile,{recursive:true,force:true,maxRetries:5});}

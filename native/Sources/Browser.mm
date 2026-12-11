@@ -35,6 +35,8 @@ struct Page {
   double hiddenSince = 0;   // When the page was last detached from the window; 0 while visible.
   bool sleeping = false;    // Closed by tab sleep; reloads from its saved address when selected.
   int sleepProbe = 0;       // Pending DevTools probe that checks the page is safe to sleep.
+  int audioProbe = 0;       // Pending DevTools probe that checks for playing media.
+  bool audible = false, muted = false;
 };
 std::map<std::string, Page> pages;
 std::map<std::string, CefRefPtr<CefRequestContext>> contexts;
@@ -158,14 +160,36 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     params->SetBool("returnByValue", true);
     found->second.sleepProbe = browser->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
   }
-  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success, const void* bytes, size_t size) override {
+  // CEF reports no "tab is playing audio" event, so the sidebar's speaker
+  // icon comes from a small periodic check of the page's media elements.
+  void ProbeAudio(CefRefPtr<CefBrowser> browser) {
     auto found = pages.find(id_);
-    if (found == pages.end() || !message_id || found->second.sleepProbe != message_id) return;
-    found->second.sleepProbe = 0;
+    if (found == pages.end() || found->second.audioProbe) return;
+    if (!observer_) observer_ = browser->GetHost()->AddDevToolsMessageObserver(this);
+    auto params = CefDictionaryValue::Create();
+    params->SetString("expression", "(()=>{try{const docs=[document];for(const f of document.querySelectorAll('iframe')){try{if(f.contentDocument)docs.push(f.contentDocument)}catch{}}"
+      "return docs.some(d=>[...d.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&m.readyState>2&&!m.muted&&m.volume>0))}catch{return false}})()");
+    params->SetBool("returnByValue", true);
+    found->second.audioProbe = browser->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+  }
+  static bool BoolResult(bool success, const void* bytes, size_t size) {
     auto parsed = success ? CefParseJSON(CefString(static_cast<const char*>(bytes), size), JSON_PARSER_RFC) : nullptr;
     auto object = parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary() : nullptr;
     auto result = object ? object->GetDictionary("result") : nullptr;
-    const bool idle = result && result->GetType("value") == VTYPE_BOOL && result->GetBool("value");
+    return result && result->GetType("value") == VTYPE_BOOL && result->GetBool("value");
+  }
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success, const void* bytes, size_t size) override {
+    auto found = pages.find(id_);
+    if (found == pages.end() || !message_id) return;
+    if (found->second.audioProbe == message_id) {
+      auto& page = found->second; page.audioProbe = 0;
+      const bool audible = BoolResult(success, bytes, size), muted = browser->GetHost()->IsAudioMuted();
+      if (audible != page.audible || muted != page.muted) { page.audible = audible; page.muted = muted; DerivativeTabAudio(id_.c_str(), audible, muted); }
+      return;
+    }
+    if (found->second.sleepProbe != message_id) return;
+    found->second.sleepProbe = 0;
+    const bool idle = BoolResult(success, bytes, size);
     auto& page = found->second;
     if (!idle || Visible(id_) || page.closing || page.loading || quitting || !page.hiddenSince) return;
     page.sleeping = true; page.preserve = true; page.closing = true;
@@ -243,6 +267,7 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     auto found = pages.find(id_);
     const bool preserve = found != pages.end() && found->second.preserve;
     const bool slept = found != pages.end() && found->second.sleeping;
+    if (found != pages.end() && (found->second.audible || found->second.muted)) DerivativeTabAudio(id_.c_str(), false, false);
     pages.erase(id_);
     if (slept) { DerivativeTabSlept(id_.c_str()); FinishIfClosed(); return; }
     if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Native tab removed; preserve=%d\n", preserve);
@@ -829,3 +854,16 @@ extern "C" int DerivativePageZoom() { auto browser = Active(); return browser ? 
 extern "C" void DerivativeSetPageZoom(int percent) { if (auto browser = Active()) browser->GetHost()->SetZoomLevel(std::log(std::clamp(percent, 25, 300)/100.0)/std::log(1.2)); }
 extern "C" bool DerivativePageMuted() { auto browser = Active(); return browser && browser->GetHost()->IsAudioMuted(); }
 extern "C" void DerivativeSetPageMuted(bool muted) { if (auto browser = Active()) browser->GetHost()->SetAudioMuted(muted); }
+extern "C" void DerivativeSetTabMuted(const char* id, bool muted) {
+  auto found = pages.find(id); if (found == pages.end() || !found->second.browser) return;
+  found->second.browser->GetHost()->SetAudioMuted(muted);
+  if (found->second.muted != muted) { found->second.muted = muted; DerivativeTabAudio(id, found->second.audible, muted); }
+}
+extern "C" void DerivativeProbeAudio() {
+  CEF_REQUIRE_UI_THREAD();
+  if (quitting) return;
+  for (auto& [key, page] : pages) {
+    if (!page.browser || page.closing) continue;
+    if (auto client = page.browser->GetHost()->GetClient()) static_cast<BrowserClient*>(client.get())->ProbeAudio(page.browser);
+  }
+}
