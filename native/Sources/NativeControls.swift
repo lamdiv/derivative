@@ -45,6 +45,7 @@ struct BrowserDownload: Identifiable {
     @Published var newSpaceColor = "blush"
     @Published var recentIDs: [String] = []
     @Published var recentIndex = 0
+    @Published var sleepingIDs: Set<String> = []
     var action: (String, [String: String]) -> Void = { _, _ in }
     var search: () -> Void = {}
     var newSearch: () -> Void = {}
@@ -273,8 +274,8 @@ struct NativeTabRow: View {
             Button { model.selectTab(tab.id) } label: {
                 HStack(spacing: 9) {
                     if tab.loading { ProgressView().controlSize(.mini).frame(width: 16) }
-                    else { SiteIcon(url: tab.url, title: tab.title) }
-                    Text(tab.title).lineLimit(1); Spacer(minLength: 0)
+                    else { SiteIcon(url: tab.url, title: tab.title).opacity(model.sleepingIDs.contains(tab.id) ? 0.5 : 1) }
+                    Text(tab.title).lineLimit(1).opacity(model.sleepingIDs.contains(tab.id) ? 0.6 : 1); Spacer(minLength: 0)
                 }.padding(.leading, 10).frame(maxWidth: .infinity).frame(height: 34).contentShape(Rectangle())
                     .background { if ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] != nil { SidebarLayoutProbe(id: "sidebar-tab-select:"+tab.id).allowsHitTesting(false) } }
             }.accessibilityLabel("Select tab \(tab.title)")

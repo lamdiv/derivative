@@ -48,6 +48,7 @@ struct BrowserPreferences: Codable, Equatable {
     var customSidebarWidth: Double? = nil
     var restoreSession = true
     var searchEngine = "google"
+    var tabSleepMinutes: Int? = nil
     var sidebarWidth: CGFloat { CGFloat(customSidebarWidth ?? (sidebarSize == "compact" ? 252 : sidebarSize == "wide" ? 320 : 288)) }
 }
 enum PageZoom {
@@ -268,12 +269,14 @@ struct SavedBrowserState: Codable, Equatable {
         state = next
         return summary
     }
-    @discardableResult func open(_ url: String, spaceId: String? = nil, favoriteId: String? = nil) -> String? {
+    @discardableResult func open(_ url: String, spaceId: String? = nil, favoriteId: String? = nil, select shouldSelect: Bool = true) -> String? {
         let space = spaceId ?? state.activeSpaceId
         guard SavedBrowserState.webURL(url) != nil, state.spaces.contains(where: { $0.id == space }) else { return nil }
         let ownedFavorite = favoriteId.flatMap { id in state.favorites.contains { $0.id == id && $0.spaceId == space } ? id : nil }
         let tab = BrowserTab(id: UUID().uuidString, spaceId: space, url: url, title: URL(string: url)?.host ?? url, favoriteId: ownedFavorite, lastActive: Date().timeIntervalSince1970)
-        state.tabs.append(tab); select(tab.id); return tab.id
+        state.tabs.append(tab)
+        if shouldSelect { select(tab.id) } else { persist() }
+        return tab.id
     }
     func select(_ id: String) {
         guard let index = state.tabs.firstIndex(where: { $0.id == id }) else { return }

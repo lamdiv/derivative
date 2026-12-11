@@ -9,7 +9,7 @@ let browserShortcuts: [(String, String)] = [
     ("Recent tabs", "⌃ Tab"), ("Previous recent tab", "⇧ ⌃ Tab"),
     ("Previous / next tab", "⌥ ⌘ ↑ / ↓"), ("Previous / next Space", "⌥ ⌘ ← / →"),
     ("Switch to Space 1–9", "⌃ 1–9"), ("Switch to tab 1–8 / last", "⌘ 1–8 / 9"),
-    ("Back / forward", "⌘ [ / ]"), ("Settings", "⌘ ,")
+    ("Back / forward", "⌘ [ / ]"), ("Find in page", "⌘ F"), ("Next / previous match", "⌘ G / ⇧ ⌘ G"), ("Settings", "⌘ ,")
 ]
 struct SettingsView: View {
     @ObservedObject var model: BrowserModel
@@ -138,6 +138,8 @@ struct SettingsView: View {
             heading("The everyday things", "A few preferences to make browsing feel effortless.")
             group("Browsing") {
                 choice("Search engine", key: "searchEngine", value: model.store.state.preferences.searchEngine, options: [("google", "Google"), ("duckduckgo", "DuckDuckGo")])
+                Divider().opacity(0.2)
+                choice("Sleep background tabs after", key: "tabSleepMinutes", value: String(model.store.state.preferences.tabSleepMinutes ?? 30), options: [("15", "15 min"), ("30", "30 min"), ("120", "2 hours"), ("0", "Never")])
                 Divider().opacity(0.2)
                 Toggle(isOn: Binding(get: { model.store.state.preferences.restoreSession }, set: { model.send("preferences", ["restoreSession": String($0)]) })) {
                     VStack(alignment: .leading, spacing: 3) {

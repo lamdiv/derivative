@@ -45,10 +45,15 @@ bool DerivativeImportPasswords(const char* space, const char* name, const char* 
 bool DerivativeContinuePasswordImport(const char* space, const char* selected, const char* token);
 void DerivativePasswordImportResult(const char* token, const char* json);
 void DerivativeCloseDevTools(void);
-void DerivativeOpenPopup(const char* opener, const char* url);
+void DerivativeOpenPopup(const char* opener, const char* url, bool background);
 void DerivativeShowError(const char* message);
 void DerivativeTabError(const char* id, const char* message);
 void DerivativeShortcut(int key);
+void DerivativeFind(const char* text, bool forward, bool findNext);
+void DerivativeStopFind(void);
+void DerivativeFindResult(int count, int active, bool final);
+int DerivativeSleepIdlePages(double seconds);
+void DerivativeTabSlept(const char* id);
 #ifdef __cplusplus
 }
 #endif

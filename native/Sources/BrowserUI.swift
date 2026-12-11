@@ -75,6 +75,9 @@ import QuartzCore
     var nativeFullscreen = false
     var fullscreenTransitioning = false
     var appearanceObservation: NSKeyValueObservation?
+    var findBar: FindBar?
+    var findTabID: String?
+    var sleepTimer: Timer?
 
 
     override init() {
@@ -177,6 +180,7 @@ import QuartzCore
     func bootstrap(_ startup: String) {
         ready = true
         BrowserUpdater.shared.start()
+        startTabSleep()
         if !startup.isEmpty { store.open(startup) }
         showActive()
         if let path = ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] {
@@ -226,6 +230,7 @@ import QuartzCore
             if pageHost.subviews.last !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
         }
         if ready { DerivativeLayoutPages(); layoutErrors() }
+        layoutFindBar()
         alignWindowButtons()
     }
     @objc func closeWindowControl() { window.performClose(nil) }
@@ -257,6 +262,8 @@ import QuartzCore
         model.siteControlsOpen = false
         if !preserveSearch || store.active == nil { closeOverlay(focus: false) }
         if model.splitIDs.count == 2 && (!model.splitIDs.contains(store.state.activeTabId ?? "") || model.splitIDs.contains(where: { id in !store.currentTabs.contains { $0.id == id } })) { model.splitIDs = [] }
+        if findBar != nil, findTabID != store.state.activeTabId { hideFind(focusPage: false) }
+        findTabID = store.state.activeTabId
         let pair = model.splitIDs
         let first = pair.count == 2 ? pair[0] : ""
         let second = pair.count == 2 ? pair[1] : ""
@@ -524,9 +531,14 @@ import QuartzCore
 @_cdecl("DerivativeTabClosed") @MainActor func tabClosed(_ id: UnsafePointer<CChar>) { currentController?.tabClosed(String(cString: id)) }
 @_cdecl("DerivativeFinishQuit") @MainActor func finishQuit() { currentController?.finishQuit() }
 @_cdecl("DerivativeCancelQuit") @MainActor func cancelQuit() { currentController?.showActive() }
-@_cdecl("DerivativeOpenPopup") @MainActor func openPopup(_ opener: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>) {
+@_cdecl("DerivativeOpenPopup") @MainActor func openPopup(_ opener: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>, _ background: Bool) {
     guard let controller = currentController, let tab = controller.store.state.tabs.first(where: { $0.id == String(cString: opener) }) else { return }
-    controller.store.open(String(cString: url), spaceId: tab.spaceId); controller.showActive()
+    if background {
+        // ⌘-click: keep the reader on the current page; the new tab loads when selected.
+        controller.store.open(String(cString: url), spaceId: tab.spaceId, select: false)
+    } else {
+        controller.store.open(String(cString: url), spaceId: tab.spaceId); controller.showActive()
+    }
 }
 @_cdecl("DerivativeShowError") @MainActor func showError(_ message: UnsafePointer<CChar>) { currentController?.model.error = String(cString: message) }
 @_cdecl("DerivativeShortcut") @MainActor func shortcut(_ key: Int32) {
@@ -558,6 +570,9 @@ import QuartzCore
     case 81: controller.window.performClose(nil)
     case 87: controller.closeActiveTab()
     case 68: controller.pinActiveTab()
+    case 70: controller.showFind()
+    case 71: controller.findBar?.findNext()
+    case 1107: controller.findBar?.findPrevious()
     case 1001...1009:
         let index = Int(key)-1001
         if controller.store.state.spaces.indices.contains(index) { controller.selectSpace(controller.store.state.spaces[index].id) }

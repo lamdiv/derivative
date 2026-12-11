@@ -18,6 +18,7 @@
 #include "include/cef_parser.h"
 #include "include/cef_download_item.h"
 #include "include/cef_dialog_handler.h"
+#include "include/cef_find_handler.h"
 #include "include/cef_devtools_message_observer.h"
 #include "include/cef_cookie.h"
 #include "include/cef_task.h"
@@ -31,6 +32,9 @@ struct Page {
   __strong NSView* view = nil;
   std::string space, title, url;
   bool loading = false, back = false, forward = false, preserve = false, closing = false;
+  double hiddenSince = 0;   // When the page was last detached from the window; 0 while visible.
+  bool sleeping = false;    // Closed by tab sleep; reloads from its saved address when selected.
+  int sleepProbe = 0;       // Pending DevTools probe that checks the page is safe to sleep.
 };
 std::map<std::string, Page> pages;
 std::map<std::string, CefRefPtr<CefRequestContext>> contexts;
@@ -132,8 +136,41 @@ void FinishIfClosed() {
 }
 class BrowserClient final : public CefClient, public WebContextMenus, public CefLifeSpanHandler,
     public CefDisplayHandler, public CefLoadHandler, public CefKeyboardHandler,
-    public CefRequestHandler, public CefDownloadHandler, public CefJSDialogHandler, public CefFocusHandler, public CefPermissionHandler {
+    public CefRequestHandler, public CefDownloadHandler, public CefJSDialogHandler, public CefFocusHandler, public CefPermissionHandler,
+    public CefFindHandler, public CefDevToolsMessageObserver {
  public:
+  CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count, const CefRect&, int active, bool final) override {
+    auto page = Active();
+    if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Find result %d/%d final=%d same=%d\n", active, count, final, page && page->IsSame(browser));
+    if (page && page->IsSame(browser)) DerivativeFindResult(count, active, final);
+  }
+  // Tab sleep asks the page, through DevTools, whether it is playing media or
+  // holds unsaved typing. Only a definite "idle" answer lets the tab sleep.
+  void ProbeSleep(CefRefPtr<CefBrowser> browser) {
+    auto found = pages.find(id_);
+    if (found == pages.end() || found->second.sleepProbe) return;
+    if (!observer_) observer_ = browser->GetHost()->AddDevToolsMessageObserver(this);
+    auto params = CefDictionaryValue::Create();
+    params->SetString("expression", "(()=>{try{const playing=[...document.querySelectorAll('video,audio')].some(m=>!m.paused&&!m.ended&&!m.muted&&m.volume>0);"
+      "const edited=[...document.querySelectorAll('input,textarea')].some(f=>f.type!=='hidden'&&f.type!=='password'&&f.value!==f.defaultValue)||!!document.querySelector('[contenteditable=\"true\"]:focus');"
+      "const capturing=!!(document.pictureInPictureElement||document.fullscreenElement);return !(playing||edited||capturing);}catch{return false}})()");
+    params->SetBool("returnByValue", true);
+    found->second.sleepProbe = browser->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+  }
+  void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success, const void* bytes, size_t size) override {
+    auto found = pages.find(id_);
+    if (found == pages.end() || !message_id || found->second.sleepProbe != message_id) return;
+    found->second.sleepProbe = 0;
+    auto parsed = success ? CefParseJSON(CefString(static_cast<const char*>(bytes), size), JSON_PARSER_RFC) : nullptr;
+    auto object = parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary() : nullptr;
+    auto result = object ? object->GetDictionary("result") : nullptr;
+    const bool idle = result && result->GetType("value") == VTYPE_BOOL && result->GetBool("value");
+    auto& page = found->second;
+    if (!idle || Visible(id_) || page.closing || page.loading || quitting || !page.hiddenSince) return;
+    page.sleeping = true; page.preserve = true; page.closing = true;
+    browser->GetHost()->CloseBrowser(true);
+  }
   explicit BrowserClient(std::string id) : WebContextMenus(id), id_(std::move(id)) {}
   CefRefPtr<CefContextMenuHandler> GetContextMenuHandler() override { return this; }
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
@@ -198,9 +235,12 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Destroyed native tab %s\n", id_.c_str());
+    observer_ = nullptr;
     auto found = pages.find(id_);
     const bool preserve = found != pages.end() && found->second.preserve;
+    const bool slept = found != pages.end() && found->second.sleeping;
     pages.erase(id_);
+    if (slept) { DerivativeTabSlept(id_.c_str()); FinishIfClosed(); return; }
     if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Native tab removed; preserve=%d\n", preserve);
     if (!preserve) DerivativeTabClosed(id_.c_str());
     FinishIfClosed();
@@ -226,10 +266,14 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     return true;
   }
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
-      const CefString& url, const CefString&, WindowOpenDisposition, bool,
+      const CefString& url, const CefString&, WindowOpenDisposition disposition, bool user_gesture,
       const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
       CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
-    if (IsWebsite(url)) DerivativeOpenPopup(id_.c_str(), url.ToString().c_str()); else External(url);
+    // Alloy has no Chrome popup blocker: without this check any script could
+    // open unlimited tabs or launch external apps without a click.
+    if (!user_gesture) return true;
+    if (IsWebsite(url)) DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(), disposition == CEF_WOD_NEW_BACKGROUND_TAB);
+    else External(url);
     return true;
   }
   void OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool fullscreen) override { DerivativeWebsiteFullscreen(fullscreen); }
@@ -301,7 +345,7 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
       }
       if ((flags & EVENTFLAG_ALT_DOWN) && !(flags & EVENTFLAG_SHIFT_DOWN) && code >= 37 && code <= 40) { DerivativeShortcut(1200+code-37); return true; }
       if ((flags & EVENTFLAG_SHIFT_DOWN) && !(flags & EVENTFLAG_ALT_DOWN)) {
-        int action = code == 'T' ? 1102 : code == 'C' ? 1103 : code == 'R' ? 1104 : code == 219 ? 1105 : code == 221 ? 1106 : 0;
+        int action = code == 'T' ? 1102 : code == 'C' ? 1103 : code == 'R' ? 1104 : code == 219 ? 1105 : code == 221 ? 1106 : code == 'G' ? 1107 : 0;
         if (action) { DerivativeShortcut(action); return true; }
       }
     }
@@ -311,13 +355,14 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     if (event.type != KEYEVENT_RAWKEYDOWN || !(event.modifiers & EVENTFLAG_COMMAND_DOWN) ||
         (event.modifiers & (EVENTFLAG_CONTROL_DOWN | EVENTFLAG_ALT_DOWN | EVENTFLAG_SHIFT_DOWN))) return false;
     const int key = event.windows_key_code;
-    if (key == 'T' || key == 'L' || key == 'S' || key == 'R' || key == 'W' || key == 'Q' || key == 'D' || key == 188 || key == 219 || key == 221 || (key >= '1' && key <= '9')) {
+    if (key == 'T' || key == 'L' || key == 'S' || key == 'R' || key == 'W' || key == 'Q' || key == 'D' || key == 'F' || key == 'G' || key == 188 || key == 219 || key == 221 || (key >= '1' && key <= '9')) {
       DerivativeShortcut(key); return true;
     }
     return false;
   }
  private:
   const std::string id_;
+  CefRefPtr<CefRegistration> observer_;
   IMPLEMENT_REFCOUNTING(BrowserClient);
 };
 
@@ -533,10 +578,12 @@ extern "C" void DerivativeLayoutPages() {
   for (auto& [key, page] : pages) {
     if (!page.view) continue;
     if (!Visible(key)) {
+      if (!page.hiddenSince) page.hiddenSince = CFAbsoluteTimeGetCurrent();
       if (!page.view.hidden) page.view.hidden = YES;
       if (page.view.superview != nil) [page.view removeFromSuperview];
       continue;
     }
+    page.hiddenSince = 0;
     if (page.view.superview != host) [host addSubview:page.view];
     NSRect frame = host.bounds;
     if (!splitFirst.empty() && !splitSecond.empty()) {
@@ -595,6 +642,28 @@ extern "C" void DerivativeClearData(const char* target) {
     if (std::string(target) == "cache") context->ClearHttpCache(new Completion());
     else if (std::string(target) == "cookies") context->GetCookieManager(nullptr)->DeleteCookies(CefString(), CefString(), nullptr);
   }
+}
+extern "C" void DerivativeFind(const char* text, bool forward, bool findNext) {
+  if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Find '%s' active=%d\n", text ? text : "", Active() != nullptr);
+  if (auto page = Active(); page && text) {
+    if (!*text) { page->GetHost()->StopFinding(true); DerivativeFindResult(0, 0, true); return; }
+    page->GetHost()->Find(text, forward, false, findNext);
+  }
+}
+extern "C" void DerivativeStopFind() { for (auto& [key, page] : pages) if (page.browser) page.browser->GetHost()->StopFinding(true); }
+// Put background tabs to sleep after |seconds| hidden. Split panes, the
+// selected tab, loading pages, and pages playing media or holding edits stay.
+extern "C" int DerivativeSleepIdlePages(double seconds) {
+  CEF_REQUIRE_UI_THREAD();
+  if (quitting || seconds <= 0) return 0;
+  const double now = CFAbsoluteTimeGetCurrent(); int probed = 0;
+  for (auto& [key, page] : pages) {
+    if (!page.browser || Visible(key) || page.closing || page.loading || !page.hiddenSince || now-page.hiddenSince < seconds) continue;
+    if (auto client = page.browser->GetHost()->GetClient()) {
+      static_cast<BrowserClient*>(client.get())->ProbeSleep(page.browser); ++probed;
+    }
+  }
+  return probed;
 }
 extern "C" void DerivativeFocusPage() { if (auto page = Active()) page->GetHost()->SetFocus(true); }
 

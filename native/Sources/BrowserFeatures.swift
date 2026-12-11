@@ -69,7 +69,23 @@ import SwiftUI
             panel.frame = frame; pageHost.addSubview(panel, positioned: .above, relativeTo: nil)
         }
     }
-    func ensurePage(_ tab: BrowserTab) { tab.id.withCString { id in tab.spaceId.withCString { space in tab.url.withCString { url in DerivativeCreatePage(id, space, url) } } } }
+    /// Idle background tabs sleep to free memory; they reload from their
+    /// saved address when selected. 0 minutes turns sleeping off.
+    func startTabSleep() {
+        sleepTimer?.invalidate()
+        let env = ProcessInfo.processInfo.environment["DERIVATIVE_TAB_SLEEP_SECONDS"].flatMap(Double.init)
+        let interval = env.map { max(1, $0 / 2) } ?? 60
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let seconds = env ?? Double(self.store.state.preferences.tabSleepMinutes ?? 30) * 60
+                if seconds > 0 { _ = DerivativeSleepIdlePages(seconds) }
+            }
+        }
+    }
+    func ensurePage(_ tab: BrowserTab) {
+        if model.sleepingIDs.contains(tab.id) { model.sleepingIDs.remove(tab.id) }
+        tab.id.withCString { id in tab.spaceId.withCString { space in tab.url.withCString { url in DerivativeCreatePage(id, space, url) } } } }
     func animateIn(_ view: NSView) {
         view.alphaValue = 0
         NSAnimationContext.runAnimationGroup { context in context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.13; view.animator().alphaValue = 1 }
@@ -177,6 +193,7 @@ import SwiftUI
             }
             if let value = values["searchEngine"], ["google", "duckduckgo"].contains(value) { store.state.preferences.searchEngine = value }
             if let value = values["restoreSession"] { store.state.preferences.restoreSession = value == "true" }
+            if let value = values["tabSleepMinutes"].flatMap(Int.init), [0, 15, 30, 120].contains(value) { store.state.preferences.tabSleepMinutes = value }
             store.persist(); applyPreferences(); layout()
         case "clear.request":
             guard ["history", "cache", "cookies"].contains(id), window.attachedSheet == nil else { return }
@@ -347,6 +364,10 @@ import SwiftUI
             if search.moveSelection(event.keyCode == 125 ? 1 : -1, in: store) { return true }
         }
         if flags.contains([.control, .command]), !flags.contains(.option), !flags.contains(.shift), key == "f" { maximizeWindowControl(); return true }
+        if flags.contains(.command), !flags.contains(.control), !flags.contains(.option) {
+            if key == "f", !flags.contains(.shift) { showFind(); return true }
+            if key == "g", findBar != nil { flags.contains(.shift) ? findBar?.findPrevious() : findBar?.findNext(); return true }
+        }
         if flags.contains(.control), !flags.contains(.command), !flags.contains(.option) {
             if event.keyCode == 48 { recent(flags.contains(.shift) ? -1 : 1); return true }
             if !flags.contains(.shift), let number = Int(key), (1...9).contains(number), store.state.spaces.indices.contains(number-1) { selectSpace(store.state.spaces[number-1].id); return true }
@@ -395,6 +416,9 @@ import SwiftUI
     let value = String(cString: id)
     currentController?.pendingMoves.removeValue(forKey: value)
     currentController?.cancelClearingTabs(value)
+}
+@_cdecl("DerivativeTabSlept") @MainActor func tabSlept(_ id: UnsafePointer<CChar>) {
+    currentController?.model.sleepingIDs.insert(String(cString: id))
 }
 @_cdecl("DerivativePageFocused") @MainActor func pageFocused(_ id: UnsafePointer<CChar>) { currentController?.selectTab(String(cString: id)) }
 
