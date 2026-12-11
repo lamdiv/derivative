@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 private func tone(_ hex: UInt32) -> Color {
@@ -8,20 +9,42 @@ struct SpacePalette: Identifiable {
     let id: String
     let name: String
     let accent: Color
+    /// Second hue the sidebar gradient drifts toward, the way Arc blends two colors.
+    let glow: Color
     let light: Color
     let dark: Color
     let lightSidebar: Color
     let darkSidebar: Color
-    func surface(dark: Bool) -> Color { dark ? self.dark : light }
-    func sidebar(dark: Bool) -> Color { dark ? darkSidebar : lightSidebar }
+    // Dark mode is a calm near-neutral charcoal carrying only a hint of the
+    // theme, so color reads as a mood rather than a wash.
+    func surface(dark: Bool) -> Color { dark ? mix(tone(0x161619), self.dark, 0.30) : light }
+    func sidebar(dark: Bool) -> Color { dark ? mix(tone(0x1D1D21), darkSidebar, 0.38) : lightSidebar }
+    // Vivid pushes the Space color further into the window frame and sidebar.
+    // The webpage itself always stays neutral.
+    func surface(dark: Bool, vivid: Bool) -> Color { vivid ? mix(surface(dark: dark), accent, dark ? 0.06 : 0.14) : surface(dark: dark) }
+    func sidebar(dark: Bool, vivid: Bool) -> Color { vivid ? mix(sidebar(dark: dark), accent, dark ? 0.09 : 0.20) : sidebar(dark: dark) }
+    /// The far end of the sidebar gradient.
+    func sidebarGlow(dark: Bool, vivid: Bool) -> Color { mix(sidebar(dark: dark, vivid: vivid), glow, dark ? (vivid ? 0.10 : 0.06) : (vivid ? 0.32 : 0.24)) }
+    func gradient(dark: Bool, vivid: Bool) -> LinearGradient {
+        LinearGradient(colors: [sidebar(dark: dark, vivid: vivid), sidebarGlow(dark: dark, vivid: vivid)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    private func mix(_ base: Color, _ other: Color, _ amount: CGFloat) -> Color {
+        guard let from = NSColor(base).usingColorSpace(.sRGB), let to = NSColor(other).usingColorSpace(.sRGB),
+              let blended = from.blended(withFraction: amount, of: to) else { return base }
+        return Color(nsColor: blended)
+    }
+    // Ids stay stable so saved Spaces keep their color; names and tones are new.
     static let all: [SpacePalette] = [
-        .init(id: "lavender", name: "Lilac", accent: tone(0xB39ADB), light: tone(0xFBF9FF), dark: tone(0x2B2735), lightSidebar: tone(0xEBE4F8), darkSidebar: tone(0x51465F)),
-        .init(id: "mint", name: "Mint", accent: tone(0x82BCA5), light: tone(0xF6FCF8), dark: tone(0x242F2C), lightSidebar: tone(0xE0F2E8), darkSidebar: tone(0x435F54)),
-        .init(id: "peach", name: "Peach", accent: tone(0xD9A07D), light: tone(0xFFFAF5), dark: tone(0x332B27), lightSidebar: tone(0xFBE8D9), darkSidebar: tone(0x6A5143)),
-        .init(id: "blue", name: "Sky", accent: tone(0x8AADD9), light: tone(0xF7FAFF), dark: tone(0x252D39), lightSidebar: tone(0xE2EDFC), darkSidebar: tone(0x4A5D75)),
-        .init(id: "blush", name: "Rose", accent: tone(0xD299B4), light: tone(0xFFF8FB), dark: tone(0x342932), lightSidebar: tone(0xF7E1EB), darkSidebar: tone(0x674C5E)),
-        .init(id: "butter", name: "Butter", accent: tone(0xD4B76D), light: tone(0xFFFDF5), dark: tone(0x312E24), lightSidebar: tone(0xFBF0CE), darkSidebar: tone(0x655C42)),
-        .init(id: "cloud", name: "Cloud", accent: tone(0xA2B0C3), light: tone(0xFBFCFE), dark: tone(0x292D35), lightSidebar: tone(0xEDF1F7), darkSidebar: tone(0x505968))
+        .init(id: "lavender", name: "Lavender", accent: tone(0x8B5CF6), glow: tone(0xEC4899), light: tone(0xF6F2FF), dark: tone(0x1E1830), lightSidebar: tone(0xE6DCFF), darkSidebar: tone(0x2B2145)),
+        .init(id: "blue", name: "Ocean", accent: tone(0x3B82F6), glow: tone(0x06B6D4), light: tone(0xF0F6FF), dark: tone(0x141B2B), lightSidebar: tone(0xD6E6FF), darkSidebar: tone(0x1B2944)),
+        .init(id: "mint", name: "Mint", accent: tone(0x10B981), glow: tone(0x06B6D4), light: tone(0xF0FBF6), dark: tone(0x131F1B), lightSidebar: tone(0xD3F4E5), darkSidebar: tone(0x17312A)),
+        .init(id: "aurora", name: "Aurora", accent: tone(0x14B8A6), glow: tone(0x8B5CF6), light: tone(0xEFFCFA), dark: tone(0x121E22), lightSidebar: tone(0xCCF4EE), darkSidebar: tone(0x173236)),
+        .init(id: "midnight", name: "Midnight", accent: tone(0x6366F1), glow: tone(0x0EA5E9), light: tone(0xF2F3FF), dark: tone(0x12142A), lightSidebar: tone(0xDADDFF), darkSidebar: tone(0x1C2047)),
+        .init(id: "blush", name: "Rose", accent: tone(0xEC4899), glow: tone(0x8B5CF6), light: tone(0xFFF1F7), dark: tone(0x25151F), lightSidebar: tone(0xFFD3E6), darkSidebar: tone(0x3B1C31)),
+        .init(id: "sunset", name: "Sunset", accent: tone(0xF43F5E), glow: tone(0xF59E0B), light: tone(0xFFF2F0), dark: tone(0x24161A), lightSidebar: tone(0xFFD6D2), darkSidebar: tone(0x3D1F24)),
+        .init(id: "peach", name: "Coral", accent: tone(0xF97362), glow: tone(0xF59E0B), light: tone(0xFFF4EF), dark: tone(0x23181A), lightSidebar: tone(0xFFDCD0), darkSidebar: tone(0x3A2320)),
+        .init(id: "butter", name: "Amber", accent: tone(0xF59E0B), glow: tone(0xF97316), light: tone(0xFFF9EB), dark: tone(0x221C12), lightSidebar: tone(0xFDECC0), darkSidebar: tone(0x3A2D15)),
+        .init(id: "cloud", name: "Graphite", accent: tone(0x64748B), glow: tone(0x94A3B8), light: tone(0xF5F7FA), dark: tone(0x181B21), lightSidebar: tone(0xE1E6ED), darkSidebar: tone(0x252A33))
     ]
     static func named(_ id: String) -> SpacePalette { all.first { $0.id == id } ?? all[0] }
 }
@@ -38,7 +61,7 @@ struct AppearancePreview: View {
                 RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.45)).frame(height: 7)
                 RoundedRectangle(cornerRadius: 3).fill(.primary.opacity(0.08)).frame(height: 5).padding(.trailing, 7)
                 Spacer(minLength: 0)
-            }.padding(7).frame(width: 48).background(palette.sidebar(dark: dark), in: RoundedRectangle(cornerRadius: 7))
+            }.padding(7).frame(width: 48).background(palette.gradient(dark: dark, vivid: false), in: RoundedRectangle(cornerRadius: 7))
             VStack(spacing: 5) {
                 Spacer(minLength: 0)
                 Image(systemName: "sparkle").font(.system(size: 15, weight: .light)).foregroundStyle(palette.accent)

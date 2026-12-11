@@ -1,5 +1,6 @@
 // Only synthetic credentials and disposable profiles. Never reads a real vault.
 import assert from 'node:assert/strict';
+import { randomUUID } from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, writeFile, realpath, rm } from 'node:fs/promises';
@@ -61,11 +62,29 @@ async function fill(login, expectedPassword) {
   const point = await login.evaluate(() => { const r = document.querySelector('[name=username]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   await login.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', clickCount: 1, ...point });
   await login.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...point });
+  const filled = () => login.evaluate(password => document.querySelector('[name=username]')?.value === 'derivative-fixture' && document.querySelector('[name=password]')?.value === password, expectedPassword);
+  // Let Chromium's asynchronous store lookup and autofill settle after focus.
+  await new Promise(resolve => setTimeout(resolve, 150));
+  if (await filled()) return;
+  // Imports add multiple accounts for this origin. Filter by the fixture's
+  // username instead of assuming Chromium puts that account in the first row.
+  for (const type of ['keyDown', 'keyUp']) await login.send('Input.dispatchKeyEvent', { type, key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, modifiers: 4 });
+  await login.send('Input.insertText', { text: 'derivative-fixture' });
+  // Background integration windows don't receive animation frames.
+  await new Promise(resolve => setTimeout(resolve, 100));
+  if (await filled()) return;
   for (const key of ['ArrowDown', 'Enter']) {
     for (const type of ['keyDown', 'keyUp']) await login.send('Input.dispatchKeyEvent', { type, key, code: key, windowsVirtualKeyCode: key === 'Enter' ? 13 : 40 });
   }
-  await waitFor(async () => await login.evaluate(password => document.querySelector('[name=username]')?.value === 'derivative-fixture' && document.querySelector('[name=password]')?.value === password, expectedPassword), 'Chromium autofill in an embedded tab');
+  await waitFor(filled, 'Chromium autofill in an embedded tab');
 }
+const makeTestValue = tag => `Synthetic-${tag}-${randomUUID()}`;
+const initialValue = makeTestValue('Only');
+const changedValue = makeTestValue('Changed');
+const importedValue = makeTestValue('Import');
+const replacedValue = makeTestValue('Replaced');
+const thirdValue = makeTestValue('Third');
+const workValue = makeTestValue('Work');
 try {
   let login = await launch();
   await send('passwords', { id: 'personal' });
@@ -75,24 +94,24 @@ try {
   await send('passwords', { id: 'personal' });
   assert.equal((await send('snapshot')).passwordWindowCount, 1, 'Repeated clicks reuse the Space window');
   assert.equal(await manager.evaluate(() => typeof chrome.passwordsPrivate), 'object');
-  await manager.evaluate(async url => {
-    await chrome.passwordsPrivate.addPassword({ url, username: 'derivative-fixture', password: 'Synthetic-Only-42!', note: 'Disposable test', useAccountStore: false });
-  }, origin);
+  await manager.evaluate(async ({ url, value }) => {
+    await chrome.passwordsPrivate.addPassword({ url, username: 'derivative-fixture', password: value, note: 'Disposable test', useAccountStore: false });
+  }, { url: origin, value: initialValue });
   await waitFor(async () => await manager.evaluate(async () => (await chrome.passwordsPrivate.getSavedPasswordList()).length) === 1, 'Saving with Chromium');
-  await fill(login, 'Synthetic-Only-42!');
-  await manager.evaluate(async () => {
+  await fill(login, initialValue);
+  await manager.evaluate(async value => {
     const credential = (await chrome.passwordsPrivate.getSavedPasswordList())[0];
-    await chrome.passwordsPrivate.changeCredential({ ...credential, password: 'Synthetic-Changed-42!' });
-  });
-  await fill(login, 'Synthetic-Changed-42!');
-  await writeFile(join(driver, 'passwords.csv'), `name,url,username,password\nFixture,${origin}/imported,import-fixture,Synthetic-Import-42!\n`, { mode: 0o600 });
+    await chrome.passwordsPrivate.changeCredential({ ...credential, password: value });
+  }, changedValue);
+  await fill(login, changedValue);
+  await writeFile(join(driver, 'passwords.csv'), `name,url,username,password\nFixture,${origin}/imported,import-fixture,${importedValue}\n`, { mode: 0o600 });
   await send('password.import', {id:'personal',path:join(driver,'passwords.csv')});
   await waitFor(async()=>!(await send('snapshot')).passwordImport.busy,'Native password import');
   let imported=(await send('snapshot')).passwordImport;
   assert.equal(imported.status,'SUCCESS'); assert.equal(imported.imported,1);
   assert.equal(JSON.stringify(imported).includes('Synthetic'),false,'Native results must never contain passwords');
   await waitFor(async () => await manager.evaluate(async () => (await chrome.passwordsPrivate.getSavedPasswordList()).length) === 2, 'CSV import');
-  await writeFile(join(driver,'passwords.csv'),`name,url,username,password\nConflict,${origin}/,derivative-fixture,Synthetic-Replaced-42!\nNew,${origin}/new,third-fixture,Synthetic-Third-42!\n`,{mode:0o600});
+  await writeFile(join(driver,'passwords.csv'),`name,url,username,password\nConflict,${origin}/,derivative-fixture,${replacedValue}\nNew,${origin}/new,third-fixture,${thirdValue}\n`,{mode:0o600});
   await send('password.import',{id:'personal',path:join(driver,'passwords.csv')});
   await waitFor(async()=>!(await send('snapshot')).passwordImport.busy,'Native conflict preview');
   let conflicts=(await send('snapshot')).passwordImport;
@@ -101,7 +120,7 @@ try {
   await send('password.resolve',{replace:[]});
   await waitFor(async()=>!(await send('snapshot')).passwordImport.busy,'Keeping existing passwords');
   assert.equal((await send('snapshot')).passwordImport.status,'SUCCESS');
-  await fill(login,'Synthetic-Changed-42!');
+  await fill(login, changedValue);
   assert.equal(await manager.evaluate(async () => (await chrome.passwordsPrivate.getSavedPasswordList()).length),3);
   if (interactiveReplacement) {
     console.log('Protected replacement requests macOS authentication; complete that prompt manually.');
@@ -113,7 +132,7 @@ try {
   while((await send('snapshot')).passwordImport.busy && Date.now()<authDeadline) await new Promise(resolve=>setTimeout(resolve,100));
   assert.equal((await send('snapshot')).passwordImport.busy,false,'Complete the macOS authentication prompt manually');
   assert.equal((await send('snapshot')).passwordImport.status,'SUCCESS');
-  await fill(login,'Synthetic-Replaced-42!');
+  await fill(login, replacedValue);
   }
   await login.send('Page.navigate', { url: `http://localhost:${server.address().port}/` });
   await waitFor(async () => await login.evaluate(() => location.hostname === 'localhost' && !!document.querySelector('[name=username]')), 'Different-origin login');
@@ -121,7 +140,7 @@ try {
   assert.equal(await login.evaluate(() => typeof chrome.passwordsPrivate), 'undefined', 'Websites cannot access the privileged manager API');
   const blocked = await login.send('Page.navigate', { url: 'chrome://password-manager/passwords' });
   assert.equal(blocked.errorText, 'net::ERR_ABORTED', 'Ordinary web tabs cannot navigate into the privileged manager');
-  await writeFile(join(driver,'work.csv'),`name,url,username,password\nWork,${origin}/work,work-fixture,Synthetic-Work-42!\n`,{mode:0o600});
+  await writeFile(join(driver,'work.csv'),`name,url,username,password\nWork,${origin}/work,work-fixture,${workValue}\n`,{mode:0o600});
   await send('password.import',{id:'work',path:join(driver,'work.csv')});
   await waitFor(async()=>!(await send('snapshot')).passwordImport.busy,'Cold native import creates its own hidden manager');
   assert.equal((await send('snapshot')).passwordImport.status,'SUCCESS');
@@ -135,7 +154,7 @@ try {
   await send('passwords', { id: 'personal' });
   const restored = (await connect(t => t.url.startsWith('chrome://password-manager'))).target;
   assert.equal(await restored.evaluate(async () => (await chrome.passwordsPrivate.getSavedPasswordList()).length), 3, 'Saved and imported passwords survive restart');
-  await fill(login, interactiveReplacement ? 'Synthetic-Replaced-42!' : 'Synthetic-Changed-42!');
+  await fill(login, interactiveReplacement ? replacedValue : changedValue);
   await quit();
   if (!interactiveReplacement) console.log('Protected password replacement retains macOS authentication and requires a separate interactive check.');
   console.log('PASS: Chromium password save/edit, selected autofill in Alloy tabs, native CSV import and keep-existing conflicts, per-Space isolation, privileged-page boundaries, encrypted database values, restart persistence, and clean manager shutdown.');

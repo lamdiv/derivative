@@ -10,22 +10,33 @@ struct FavoriteTile: View {
         Button { model.openFavorite(favorite.id) } label: {
             SiteIcon(url: favorite.url, title: favorite.name, size: 23)
                 .frame(maxWidth: .infinity).frame(height: 43)
-                .sidebarItemGlass(model, radius: 12, selected: active, hovered: hovered)
+                .background { tile }
                 .contentShape(RoundedRectangle(cornerRadius: 12))
         }.buttonStyle(SidebarImmediateButtonStyle()).help(favorite.name).accessibilityLabel("Open favorite "+favorite.name)
             .accessibilityValue(active ? "Active tab" : opened ? "Tab open" : "Not open")
             .onDrag { hovered = false; return model.provider("favorite:"+favorite.id) }
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(model.accent.opacity(active ? 0.95 : opened ? 0.55 : 0), lineWidth: active ? 2 : 1)
+                    .strokeBorder(active ? Color.white.opacity(model.dark ? 0.55 : 0.95) : opened ? model.accent.opacity(0.45) : Color.white.opacity(model.dark ? 0.06 : 0.6), lineWidth: active ? 2 : opened ? 1 : 0.5)
                     .allowsHitTesting(false)
             }
-            .scaleEffect(model.dragging == "favorite:"+favorite.id ? 0.94 : hovered ? 1.025 : 1)
+            .scaleEffect(model.dragging == "favorite:"+favorite.id ? 0.96 : hovered ? 1.01 : 1)
             .onHover { hovered = $0 }.animation(.easeOut(duration: 0.12), value: hovered)
             .animation(.easeOut(duration: 0.12), value: active)
             .animation(.easeOut(duration: 0.12), value: opened)
             .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "favorite", id: favorite.id))
             .contextMenu { actions }
+    }
+    // Solid tiles, Arc-style: the sidebar glass doesn't show through, and the
+    // open favorite lifts into a lighter, clearly selected card.
+    private var tile: some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        // A solid base in the sidebar's own tint, lifted with white, so tiles
+        // match the Space color instead of reading as neutral grey.
+        let lift = model.dark ? (active ? 0.26 : hovered ? 0.10 : 0.06) : (active ? 0.92 : hovered ? 0.72 : 0.50)
+        return ZStack { shape.fill(model.sidebarSurface); shape.fill(Color.white.opacity(lift)) }
+            .shadow(color: .black.opacity(active ? (model.dark ? 0.35 : 0.10) : 0), radius: active ? 4 : 0, y: active ? 1 : 0)
+            .allowsHitTesting(false)
     }
     @ViewBuilder private var actions: some View {
         Button("Open") { model.openFavorite(favorite.id) }

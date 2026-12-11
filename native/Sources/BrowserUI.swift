@@ -56,6 +56,10 @@ import QuartzCore
     var errorPanels: [String: NSView] = [:]
     var overlayKind = ""
     var closedTabs: [BrowserTab] = []
+    var peekTab: BrowserTab?
+    var peekScrim: PeekScrim?
+    var peekBar: NSHostingView<PeekBar>?
+    var pendingPeekURLs: [String] = []
     var clearTabQueue: [String] = []
     var clearingTabID: String?
     var clearingSpaceID: String?
@@ -75,6 +79,10 @@ import QuartzCore
     var nativeFullscreen = false
     var fullscreenTransitioning = false
     var appearanceObservation: NSKeyValueObservation?
+    var findBar: FindBar?
+    var findTabID: String?
+    var sleepTimer: Timer?
+    var audioTimer: Timer?
 
 
     override init() {
@@ -120,7 +128,8 @@ import QuartzCore
         pageHost.addSubview(splitDivider)
         home = NSHostingView(rootView: HomeView(model: model, search: homeSearch, submit: { [weak self] in self?.navigate($0, newTab: true) }, choose: { [weak self] in self?.selectTab($0) }))
         pageHost.addSubview(home); home.autoresizingMask = [.width, .height]
-        homeObservation = homeSearch.$query.dropFirst().sink { [weak self] query in
+        homeSearch.bind(to: store)
+        homeObservation = homeSearch.queryChanges.sink { [weak self] query in
             guard !query.isEmpty else { return }
             DispatchQueue.main.async {
                 guard let self, self.store.active == nil, self.searchPanel == nil, !self.home.isHidden else { return }
@@ -149,8 +158,16 @@ import QuartzCore
                 guard let self, event.window === self.window else { return }
                 if event.type == .keyDown, self.handleKey(event) { consumed = true; return }
                 if event.type == .flagsChanged, !event.modifierFlags.contains(.control), !self.model.recentIDs.isEmpty { self.commitRecent(); return }
-                if event.type == .mouseMoved && NSEvent.pressedMouseButtons & 1 == 0 { self.model.dragging = nil; self.model.dropTarget = nil }
-                if event.type == .leftMouseUp { DispatchQueue.main.async { self.model.dragging = nil; self.model.dropTarget = nil } }
+                if event.type == .mouseMoved && NSEvent.pressedMouseButtons & 1 == 0 {
+                    if self.model.dragging != nil { self.model.dragging = nil }
+                    if self.model.dropTarget != nil { self.model.dropTarget = nil }
+                }
+                if event.type == .leftMouseUp {
+                    DispatchQueue.main.async {
+                        if self.model.dragging != nil { self.model.dragging = nil }
+                        if self.model.dropTarget != nil { self.model.dropTarget = nil }
+                    }
+                }
                 let point = self.root.convert(event.locationInWindow, from: nil)
                 if event.type == .scrollWheel {
                     consumed = self.handleSidebarScroll(event, point: point); if consumed { return }
@@ -168,6 +185,19 @@ import QuartzCore
     func bootstrap(_ startup: String) {
         ready = true
         BrowserUpdater.shared.start()
+        if store.state.preferences.restoreSession {
+            closedTabs = store.state.closedTabs ?? []
+            if let pair = store.state.split, pair.count == 2, pair.contains(store.state.activeTabId ?? "") {
+                model.splitIDs = pair; splitRatio = store.state.splitRatio ?? 0.5
+            }
+        }
+        startTabSleep()
+        archiveIdleTabs()
+        if let last = pendingPeekURLs.last {
+            for url in pendingPeekURLs.dropLast() { store.open(url, select: false) }
+            pendingPeekURLs = []
+            DispatchQueue.main.async { [weak self] in self?.openPeek(last) }
+        }
         if !startup.isEmpty { store.open(startup) }
         showActive()
         if let path = ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] {
@@ -186,27 +216,27 @@ import QuartzCore
         sidebar.frame = NSRect(x: onRight ? bounds.width-width-8 : 8, y: 8, width: width, height: bounds.height-16)
         sidebarContent.frame = sidebar.bounds
         sidebar.isHidden = !model.pinned && !revealed && !sidebarHiding
-        if !sidebar.isHidden { root.addSubview(sidebar, positioned: .above, relativeTo: pageHost) }
+        if !sidebar.isHidden,
+           let pageIndex = root.subviews.firstIndex(of: pageHost),
+           let sidebarIndex = root.subviews.firstIndex(of: sidebar),
+           sidebarIndex < pageIndex {
+            root.addSubview(sidebar, positioned: .above, relativeTo: pageHost)
+        }
         sidebarResizeHandle.frame = NSRect(x: onRight ? sidebar.frame.minX-6 : sidebar.frame.maxX-2, y: sidebar.frame.minY+14, width: 8, height: max(0, sidebar.frame.height-28))
         sidebarResizeHandle.isHidden = sidebar.isHidden || sidebarTransitioning || searchPanel != nil || auxiliaryPanel != nil
-        root.addSubview(sidebarResizeHandle, positioned: .above, relativeTo: sidebar)
-        zoomIndicator.frame = NSRect(x: pageHost.frame.midX-64, y: pageHost.frame.minY+16, width: 128, height: 44)
-        root.addSubview(zoomIndicator, positioned: .above, relativeTo: pageHost)
-        scrim.frame = bounds
-        if let panel = searchPanel {
-            root.addSubview(scrim, positioned: .above, relativeTo: sidebar)
-            root.addSubview(panel, positioned: .above, relativeTo: scrim)
-            let top = min(260, bounds.height*0.28)
-            let count = min(5, nativeSuggestions(searchModel?.query ?? "", store: store).count)
-            let height = min(bounds.height-top-24, CGFloat(count)*60+100)
-            let searchArea = pageHost.frame
-            let searchWidth = min(720, max(1, searchArea.width-48))
-            panel.frame = NSRect(x: searchArea.midX-searchWidth/2, y: top, width: searchWidth, height: height)
+        if !sidebarResizeHandle.isHidden,
+           let sidebarIndex = root.subviews.firstIndex(of: sidebar),
+           let handleIndex = root.subviews.firstIndex(of: sidebarResizeHandle),
+           handleIndex < sidebarIndex {
+            root.addSubview(sidebarResizeHandle, positioned: .above, relativeTo: sidebar)
         }
+        zoomIndicator.frame = NSRect(x: pageHost.frame.midX-64, y: pageHost.frame.minY+16, width: 128, height: 44)
+        scrim.frame = bounds
+        layoutSearchPanel()
         if let panel = auxiliaryPanel {
             scrim.frame = bounds
-            root.addSubview(scrim, positioned: .above, relativeTo: sidebar)
-            root.addSubview(panel, positioned: .above, relativeTo: scrim)
+            if scrim.superview != root { root.addSubview(scrim, positioned: .above, relativeTo: sidebar) }
+            if panel.superview != root { root.addSubview(panel, positioned: .above, relativeTo: scrim) }
             let width = min(overlayKind == "recent" ? 460.0 : 660.0, bounds.width-48)
             let height = min(overlayKind == "recent" ? Double(model.recentIDs.count)*54+60 : 620, bounds.height-80)
             panel.frame = NSRect(x: (bounds.width-width)/2, y: max(40, (bounds.height-height)/2), width: width, height: height)
@@ -214,9 +244,11 @@ import QuartzCore
         splitDivider.isHidden = model.splitIDs.count != 2
         if !splitDivider.isHidden {
             splitDivider.frame = NSRect(x: (pageHost.bounds.width-6)*splitRatio, y: 0, width: 6, height: pageHost.bounds.height)
-            pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil)
+            if pageHost.subviews.last !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
         }
+        layoutPeek()
         if ready { DerivativeLayoutPages(); layoutErrors() }
+        layoutFindBar()
         alignWindowButtons()
     }
     @objc func closeWindowControl() { window.performClose(nil) }
@@ -244,10 +276,16 @@ import QuartzCore
     }
     func showActive(preserveSearch: Bool = false) {
         guard ready else { return }
+        if peekTab != nil { closePeek(keep: false) }
         dismissZoomIndicator()
         model.siteControlsOpen = false
         if !preserveSearch || store.active == nil { closeOverlay(focus: false) }
         if model.splitIDs.count == 2 && (!model.splitIDs.contains(store.state.activeTabId ?? "") || model.splitIDs.contains(where: { id in !store.currentTabs.contains { $0.id == id } })) { model.splitIDs = [] }
+        let savedSplit: [String]? = model.splitIDs.count == 2 ? model.splitIDs : nil
+        if store.state.split != savedSplit { store.state.split = savedSplit }
+        if savedSplit != nil, store.state.splitRatio != splitRatio { store.state.splitRatio = splitRatio }
+        if findBar != nil, findTabID != store.state.activeTabId { hideFind(focusPage: false) }
+        findTabID = store.state.activeTabId
         let pair = model.splitIDs
         let first = pair.count == 2 ? pair[0] : ""
         let second = pair.count == 2 ? pair[1] : ""
@@ -276,8 +314,12 @@ import QuartzCore
     }
     func closeTab(_ id: String) { id.withCString { DerivativeClosePage($0) } }
     func tabClosed(_ id: String) {
+        if id.hasPrefix("peek-") { if id == peekTab?.id { closePeek(keep: false) }; return }
         if let placement = pendingMoves.removeValue(forKey: id) { placeTab(id, values: placement, afterClose: true); finishClearingTab(id); return }
-        if let tab = store.state.tabs.first(where: { $0.id == id }) { closedTabs.insert(tab, at: 0); closedTabs = Array(closedTabs.prefix(30)) }
+        if let tab = store.state.tabs.first(where: { $0.id == id }) {
+            closedTabs.insert(tab, at: 0); closedTabs = Array(closedTabs.prefix(30))
+            if store.state.preferences.restoreSession { store.state.closedTabs = closedTabs }
+        }
         store.remove(id); showActive(preserveSearch: searchPanel != nil)
         finishClearingTab(id)
     }
@@ -376,7 +418,8 @@ import QuartzCore
         closeOverlay(focus: false); searchEditsCurrent = edit
         let search = SearchModel(query: initialQuery ?? (edit ? model.address : "")); searchModel = search
         if store.active == nil { home.isHidden = true }
-        searchObservation = search.$query.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.layout() } }
+        search.bind(to: store)
+        searchObservation = search.$presentation.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.layoutSearchPanel() } }
         let panel = NSHostingView(rootView: SearchView(model: search, browser: model, submit: { [weak self] text in self?.navigate(text, newTab: !edit) }, dismiss: { [weak self] in self?.closeSearch() }, choose: { [weak self] in self?.selectTab($0) }))
         panel.safeAreaRegions = []; panel.sizingOptions = []
         searchPanel = panel; root.addSubview(scrim); root.addSubview(panel); layout(); animateIn(panel); focusSearch(in: panel, select: edit)
@@ -396,6 +439,19 @@ import QuartzCore
             }
         }
     }
+    func layoutSearchPanel() {
+        guard let panel = searchPanel else { return }
+        let bounds = root.bounds
+        if scrim.superview != root { root.addSubview(scrim, positioned: .above, relativeTo: sidebar) }
+        if panel.superview != root { root.addSubview(panel, positioned: .above, relativeTo: scrim) }
+        let top = min(260, bounds.height*0.28)
+        let count = min(5, searchModel?.presentation.results.count ?? 0)
+        let height = min(bounds.height-top-24, CGFloat(count)*60+100)
+        let searchArea = pageHost.frame
+        let searchWidth = min(720, max(1, searchArea.width-48))
+        let frame = NSRect(x: searchArea.midX-searchWidth/2, y: top, width: searchWidth, height: height)
+        if !NSEqualRects(panel.frame, frame) { panel.frame = frame }
+    }
     func closeSearch(focus: Bool = true) {
         searchObservation = nil; searchPanel?.removeFromSuperview(); searchPanel = nil; searchModel = nil; scrim.removeFromSuperview()
         if store.active == nil { homeSearch.query = ""; homeSearch.selected = 0; home.isHidden = false }
@@ -404,13 +460,31 @@ import QuartzCore
     func navigate(_ text: String, newTab: Bool) {
         guard let url = SavedBrowserState.resolve(text, engine: store.state.preferences.searchEngine) else { NSSound.beep(); return }
         model.error = ""; closeSearch(focus: false)
+        if url.scheme?.lowercased() == "derivative" {
+            let host = url.host?.lowercased() ?? ""
+            if host == "password-manager" || host == "passwords" {
+                perform("passwords")
+                return
+            }
+            var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            parts?.scheme = "chrome"
+            let chromeURL = parts?.url?.absoluteString ?? "chrome://\(host)"
+            let space = store.space
+            let opened = space.id.withCString { id in space.name.withCString { name in chromeURL.withCString { target in DerivativeOpenInternalPage(id, name, target) } } }
+            if !opened { model.error = "Couldn't open \(url.absoluteString). Please try again." }
+            return
+        }
         if newTab || store.active == nil { store.open(url.absoluteString); showActive() }
         else { url.absoluteString.withCString { DerivativeNavigate($0) }; DerivativeFocusPage() }
     }
     func update(_ id: String, title: String, url: String, loading: Bool, back: Bool, forward: Bool) {
+        if id == peekTab?.id { if model.peekTitle != title { model.peekTitle = title }; if model.peekURL != url { model.peekURL = url }; return }
         store.update(id, title: title, url: url, loading: loading, back: back, forward: forward)
         if loading, let index = store.state.tabs.firstIndex(where: { $0.id == id }), store.state.tabs[index].error != nil { store.state.tabs[index].error = nil; layoutErrors() }
-        if id == store.state.activeTabId { window.title = "\(title) — Derivative" }
+        if id == store.state.activeTabId {
+            let nextTitle = "\(title) — Derivative"
+            if window.title != nextTitle { window.title = nextTitle }
+        }
     }
     func windowDidResize(_ notification: Notification) {
         if !fullscreenTransitioning && window.styleMask.contains(.fullScreen) == false && ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_AUTOMATED"] != "1" {
@@ -484,9 +558,19 @@ import QuartzCore
 @_cdecl("DerivativeTabClosed") @MainActor func tabClosed(_ id: UnsafePointer<CChar>) { currentController?.tabClosed(String(cString: id)) }
 @_cdecl("DerivativeFinishQuit") @MainActor func finishQuit() { currentController?.finishQuit() }
 @_cdecl("DerivativeCancelQuit") @MainActor func cancelQuit() { currentController?.showActive() }
-@_cdecl("DerivativeOpenPopup") @MainActor func openPopup(_ opener: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>) {
-    guard let controller = currentController, let tab = controller.store.state.tabs.first(where: { $0.id == String(cString: opener) }) else { return }
-    controller.store.open(String(cString: url), spaceId: tab.spaceId); controller.showActive()
+@_cdecl("DerivativeOpenPopup") @MainActor func openPopup(_ opener: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>, _ mode: Int32) {
+    guard let controller = currentController else { return }
+    let openerID = String(cString: opener)
+    // A link opened from inside a peek replaces the peek's page with a new tab in the Space.
+    if openerID == controller.peekTab?.id { controller.closePeek(keep: false); controller.store.open(String(cString: url)); controller.showActive(); return }
+    guard let tab = controller.store.state.tabs.first(where: { $0.id == openerID }) else { return }
+    if mode == 2 { controller.openPeek(String(cString: url)); return }
+    if mode == 1 {
+        // ⌘-click: keep the reader on the current page; the new tab loads when selected.
+        controller.store.open(String(cString: url), spaceId: tab.spaceId, select: false)
+    } else {
+        controller.store.open(String(cString: url), spaceId: tab.spaceId); controller.showActive()
+    }
 }
 @_cdecl("DerivativeShowError") @MainActor func showError(_ message: UnsafePointer<CChar>) { currentController?.model.error = String(cString: message) }
 @_cdecl("DerivativeShortcut") @MainActor func shortcut(_ key: Int32) {
@@ -518,6 +602,10 @@ import QuartzCore
     case 81: controller.window.performClose(nil)
     case 87: controller.closeActiveTab()
     case 68: controller.pinActiveTab()
+    case 70: controller.showFind()
+    case 71: controller.findBar?.findNext()
+    case 1107: controller.findBar?.findPrevious()
+    case 1300: controller.closePeek(keep: false)
     case 1001...1009:
         let index = Int(key)-1001
         if controller.store.state.spaces.indices.contains(index) { controller.selectSpace(controller.store.state.spaces[index].id) }

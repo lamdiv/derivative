@@ -69,7 +69,36 @@ import SwiftUI
             panel.frame = frame; pageHost.addSubview(panel, positioned: .above, relativeTo: nil)
         }
     }
-    func ensurePage(_ tab: BrowserTab) { tab.id.withCString { id in tab.spaceId.withCString { space in tab.url.withCString { url in DerivativeCreatePage(id, space, url) } } } }
+    /// Idle background tabs sleep to free memory; they reload from their
+    /// saved address when selected. 0 minutes turns sleeping off.
+    func startTabSleep() {
+        sleepTimer?.invalidate()
+        let env = ProcessInfo.processInfo.environment["DERIVATIVE_TAB_SLEEP_SECONDS"].flatMap(Double.init)
+        let interval = env.map { max(1, $0 / 2) } ?? 60
+        audioTimer?.invalidate()
+        audioTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { _ in MainActor.assumeIsolated { DerivativeProbeAudio() } }
+        sleepTimer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let seconds = env ?? Double(self.store.state.preferences.tabSleepMinutes ?? 30) * 60
+                if seconds > 0 { _ = DerivativeSleepIdlePages(seconds) }
+                self.archiveIdleTabs()
+            }
+        }
+    }
+    /// Archive Today tabs left unused past the chosen time (12 hours by default).
+    func archiveIdleTabs() {
+        let hours = store.state.preferences.archiveAfterHours ?? 12
+        let archived = store.archiveIdleTabs(olderThan: hours, keep: Set(model.splitIDs))
+        for id in archived { id.withCString { DerivativeClosePage($0) } }
+    }
+    func restoreArchived(_ id: String) {
+        guard store.restoreArchived(id) != nil else { return }
+        closeOverlay(focus: false); showActive()
+    }
+    func ensurePage(_ tab: BrowserTab) {
+        if model.sleepingIDs.contains(tab.id) { model.sleepingIDs.remove(tab.id) }
+        tab.id.withCString { id in tab.spaceId.withCString { space in tab.url.withCString { url in DerivativeCreatePage(id, space, url) } } } }
     func animateIn(_ view: NSView) {
         view.alphaValue = 0
         NSAnimationContext.runAnimationGroup { context in context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.13; view.animator().alphaValue = 1 }
@@ -125,6 +154,7 @@ import SwiftUI
             hideWork?.cancel(); hideWork = nil; model.downloadsExpanded = false; model.siteControlsOpen.toggle()
         case "page.zoom": if let percent = Int(values["percent"] ?? "") { setPageZoom(percent) }
         case "page.mute": DerivativeSetPageMuted(values["muted"] == "true")
+        case "tab.mute": id.withCString { DerivativeSetTabMuted($0, values["muted"] == "true") }
         case "sidebar.toggle": toggleSidebar()
         case "tabs.clear": clearCurrentSpaceTabs()
         case "favorite.edit":
@@ -177,6 +207,10 @@ import SwiftUI
             }
             if let value = values["searchEngine"], ["google", "duckduckgo"].contains(value) { store.state.preferences.searchEngine = value }
             if let value = values["restoreSession"] { store.state.preferences.restoreSession = value == "true" }
+            if let value = values["archiveAfterHours"].flatMap(Int.init), [0, 12, 24, 168].contains(value) { store.state.preferences.archiveAfterHours = value }
+            if let value = values["restoreSession"], value != "true" { store.state.closedTabs = nil; store.state.split = nil }
+            if let value = values["colorIntensity"], ["soft", "vivid"].contains(value) { store.state.preferences.colorIntensity = value }
+            if let value = values["tabSleepMinutes"].flatMap(Int.init), [0, 15, 30, 120].contains(value) { store.state.preferences.tabSleepMinutes = value }
             store.persist(); applyPreferences(); layout()
         case "clear.request":
             guard ["history", "cache", "cookies"].contains(id), window.attachedSheet == nil else { return }
@@ -197,6 +231,20 @@ import SwiftUI
             if name == "download.open" { NSWorkspace.shared.open(url) } else { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         case "copy": NSPasteboard.general.clearContents(); NSPasteboard.general.setString(id.isEmpty ? model.address : id, forType: .string)
         case "reopen": reopenTab()
+        case "archive.restore": restoreArchived(id)
+        case "archive.run": archiveIdleTabs()
+        case "peek.open": openPeek(values["url"] ?? "")
+        case "peek.keep": closePeek(keep: true)
+        case "peek.close": closePeek(keep: false)
+        case "command.newSpace":
+            let palette = SpacePalette.all.map(\.id).first { color in !store.state.spaces.contains { $0.color == color } } ?? "lavender"
+            store.createSpace(name: "Space \(store.state.spaces.count + 1)", color: palette, icon: "✳"); showActive()
+        case "command.darkMode": perform("preferences", ["theme": model.dark ? "light" : "dark"])
+        case "command.pin": pinActiveTab()
+        case "command.find": showFind()
+        case "command.reload": if let active = store.state.activeTabId { perform("tab.reload", ["id": active]) }
+        case "command.downloads": closeOverlay(focus: false); model.downloadsExpanded = true
+        case "command.archive": showSearch(edit: false, initialQuery: "archive ")
         default: break
         }
     }
@@ -344,15 +392,18 @@ import SwiftUI
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         let key = event.charactersIgnoringModifiers?.lowercased() ?? ""
         if !flags.contains(.command), !flags.contains(.control), !flags.contains(.option), auxiliaryPanel == nil, (event.keyCode == 125 || event.keyCode == 126), let search = searchModel ?? (home?.isHidden == false ? homeSearch : nil) {
-            let count = nativeSuggestions(search.query, store: store).count
-            if count > 0 { search.selected = (search.selected+(event.keyCode == 125 ? 1 : -1)+count)%count; return true }
+            if search.moveSelection(event.keyCode == 125 ? 1 : -1, in: store) { return true }
         }
         if flags.contains([.control, .command]), !flags.contains(.option), !flags.contains(.shift), key == "f" { maximizeWindowControl(); return true }
+        if flags.contains(.command), !flags.contains(.control), !flags.contains(.option) {
+            if key == "f", !flags.contains(.shift) { showFind(); return true }
+            if key == "g", findBar != nil { flags.contains(.shift) ? findBar?.findPrevious() : findBar?.findNext(); return true }
+        }
         if flags.contains(.control), !flags.contains(.command), !flags.contains(.option) {
             if event.keyCode == 48 { recent(flags.contains(.shift) ? -1 : 1); return true }
             if !flags.contains(.shift), let number = Int(key), (1...9).contains(number), store.state.spaces.indices.contains(number-1) { selectSpace(store.state.spaces[number-1].id); return true }
         }
-        if event.keyCode == 53 { model.dragging = nil; model.dropTarget = nil; if auxiliaryPanel != nil || searchPanel != nil { closeOverlay(); return true }; DerivativeStop(); return false }
+        if event.keyCode == 53 { if model.dragging != nil { model.dragging = nil }; if model.dropTarget != nil { model.dropTarget = nil }; if auxiliaryPanel != nil || searchPanel != nil { closeOverlay(); return true }; DerivativeStop(); return false }
         guard flags.contains(.command), !flags.contains(.control) else { return false }
         if !flags.contains(.option) {
             if key == "=" || key == "+" || event.keyCode == 69 { zoomInPage(); return true }
@@ -390,14 +441,32 @@ import SwiftUI
     let suggested = String(cString: name)
     let fallback = fullPath.isEmpty ? (controller.model.downloads.first { $0.id == identifier }?.name ?? "Download") : URL(fileURLWithPath: fullPath).lastPathComponent
     let item = BrowserDownload(id: identifier, name: suggested.isEmpty ? fallback : suggested, path: fullPath, status: String(cString: status), received: received, total: total)
+    let previous = controller.model.downloads.first(where: { $0.id == item.id })?.status
     if let index = controller.model.downloads.firstIndex(where: { $0.id == item.id }) { controller.model.downloads[index] = item } else { controller.model.downloads.insert(item, at: 0) }
+    // Pop the bulletin when a download starts and when it finishes, unless the panel is open.
+    if previous != item.status, ["progressing", "completed", "interrupted"].contains(item.status), !controller.model.downloadsExpanded {
+        controller.model.showDownloadToast(item)
+    }
 }
 @_cdecl("DerivativeCancelTabClose") @MainActor func cancelTabClose(_ id: UnsafePointer<CChar>) {
     let value = String(cString: id)
     currentController?.pendingMoves.removeValue(forKey: value)
     currentController?.cancelClearingTabs(value)
 }
-@_cdecl("DerivativePageFocused") @MainActor func pageFocused(_ id: UnsafePointer<CChar>) { currentController?.selectTab(String(cString: id)) }
+@_cdecl("DerivativeTabAudio") @MainActor func tabAudio(_ id: UnsafePointer<CChar>, _ audible: Bool, _ muted: Bool) {
+    guard let model = currentController?.model else { return }
+    let tab = String(cString: id)
+    if audible != model.audibleIDs.contains(tab) { if audible { model.audibleIDs.insert(tab) } else { model.audibleIDs.remove(tab) } }
+    if muted != model.mutedIDs.contains(tab) { if muted { model.mutedIDs.insert(tab) } else { model.mutedIDs.remove(tab) } }
+}
+@_cdecl("DerivativeTabSlept") @MainActor func tabSlept(_ id: UnsafePointer<CChar>) {
+    currentController?.model.sleepingIDs.insert(String(cString: id))
+}
+@_cdecl("DerivativePageFocused") @MainActor func pageFocused(_ id: UnsafePointer<CChar>) {
+    let id = String(cString: id)
+    if id.hasPrefix("peek-") { return }  // The peek card takes focus without becoming the selected tab.
+    currentController?.selectTab(id)
+}
 
 @MainActor final class SplitDivider: NSView {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }

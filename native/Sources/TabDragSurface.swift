@@ -52,7 +52,8 @@ struct TabDragSurface: NSViewRepresentable {
         context == .withinApplication ? [.move, .copy] : []
     }
     func draggingSession(_ session: NSDraggingSession, endedAt screenPoint: NSPoint, operation: NSDragOperation) {
-        model.dragging = nil; model.dropTarget = nil
+        if model.dragging != nil { model.dragging = nil }
+        if model.dropTarget != nil { model.dropTarget = nil }
     }
     private var drop: SidebarDrop { SidebarDrop(model: model, kind: "tab", id: tabID) }
     private func token(_ sender: NSDraggingInfo) -> String? {

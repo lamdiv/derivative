@@ -9,7 +9,7 @@ let browserShortcuts: [(String, String)] = [
     ("Recent tabs", "⌃ Tab"), ("Previous recent tab", "⇧ ⌃ Tab"),
     ("Previous / next tab", "⌥ ⌘ ↑ / ↓"), ("Previous / next Space", "⌥ ⌘ ← / →"),
     ("Switch to Space 1–9", "⌃ 1–9"), ("Switch to tab 1–8 / last", "⌘ 1–8 / 9"),
-    ("Back / forward", "⌘ [ / ]"), ("Settings", "⌘ ,")
+    ("Back / forward", "⌘ [ / ]"), ("Find in page", "⌘ F"), ("Next / previous match", "⌘ G / ⇧ ⌘ G"), ("Settings", "⌘ ,")
 ]
 struct SettingsView: View {
     @ObservedObject var model: BrowserModel
@@ -88,12 +88,17 @@ struct SettingsView: View {
                     Spacer()
                     Text(model.palette.name).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                HStack(spacing: 9) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 5), spacing: 9) {
                     ForEach(SpacePalette.all) { palette in
                         Button { model.send("space.color", id: model.store.space.id, ["color": palette.id]) } label: {
                             VStack(spacing: 7) {
-                                RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [palette.sidebar(dark: model.dark), palette.surface(dark: model.dark)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    .frame(height: 40)
+                                RoundedRectangle(cornerRadius: 10).fill(palette.gradient(dark: model.dark, vivid: model.vivid))
+                                    .frame(height: 44)
+                                    .overlay(alignment: .bottomLeading) {
+                                        Circle().fill(LinearGradient(colors: [palette.accent, palette.glow], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            .frame(width: 14, height: 14).padding(7)
+                                    }
+                                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(model.store.space.color == palette.id ? palette.accent : .white.opacity(model.dark ? 0.06 : 0.5), lineWidth: model.store.space.color == palette.id ? 2 : 0.5) }
                                     .overlay { if model.store.space.color == palette.id { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(model.ink) } }
                                 Text(palette.name).font(.system(size: 10, weight: .medium))
                             }.padding(6).frame(maxWidth: .infinity)
@@ -102,6 +107,9 @@ struct SettingsView: View {
                         }.accessibilityLabel(palette.name+" Space color").accessibilityValue(model.store.space.color == palette.id ? "Selected" : "")
                     }
                 }
+            }
+            group("Color") {
+                choice("Intensity", key: "colorIntensity", value: model.store.state.preferences.colorIntensity ?? "soft", options: [("soft", "Soft"), ("vivid", "Vivid")])
             }
             group("Sidebar") {
                 choice("Position", key: "sidebarSide", value: model.store.state.preferences.sidebarSide ?? "left", options: [("left", "Left"), ("right", "Right")])
@@ -139,10 +147,14 @@ struct SettingsView: View {
             group("Browsing") {
                 choice("Search engine", key: "searchEngine", value: model.store.state.preferences.searchEngine, options: [("google", "Google"), ("duckduckgo", "DuckDuckGo")])
                 Divider().opacity(0.2)
+                choice("Archive unused Today tabs after", key: "archiveAfterHours", value: String(model.store.state.preferences.archiveAfterHours ?? 12), options: [("12", "12 hours"), ("24", "1 day"), ("168", "1 week"), ("0", "Never")])
+                Divider().opacity(0.2)
+                choice("Sleep background tabs after", key: "tabSleepMinutes", value: String(model.store.state.preferences.tabSleepMinutes ?? 30), options: [("15", "15 min"), ("30", "30 min"), ("120", "2 hours"), ("0", "Never")])
+                Divider().opacity(0.2)
                 Toggle(isOn: Binding(get: { model.store.state.preferences.restoreSession }, set: { model.send("preferences", ["restoreSession": String($0)]) })) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Pick up where you left off").font(.system(size: 12, weight: .medium))
-                        Text("Restore your tabs when you return.").font(.system(size: 10)).foregroundStyle(.secondary)
+                        Text("Restore tabs, split views, and recently closed tabs when you return.").font(.system(size: 10)).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).controlSize(.small)
             }
@@ -168,7 +180,7 @@ struct SettingsView: View {
                 NativeBrand().scaleEffect(0.55).frame(width: 36, height: 36).foregroundStyle(model.accent)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Derivative").font(.system(size: 13, weight: .semibold))
-                    Text("A little space for a curious internet.  ·  0.1.0").font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("A little space for a curious internet.  ·  " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0")).font(.system(size: 10)).foregroundStyle(.secondary)
                 }
             }.padding(8)
         }
@@ -177,7 +189,7 @@ struct SettingsView: View {
         HStack(spacing: 6) {
             ForEach(SpacePalette.all) { palette in
                 Button { select(palette.id) } label: {
-                    Circle().fill(palette.accent).frame(width: 18, height: 18)
+                    Circle().fill(LinearGradient(colors: [palette.accent, palette.glow], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 18, height: 18)
                         .overlay { if value == palette.id { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.black.opacity(0.7)) } }
                         .padding(3).contentShape(Circle())
                 }.accessibilityLabel(palette.name+" for "+label).accessibilityValue(value == palette.id ? "Selected" : "").help(palette.name)

@@ -34,6 +34,15 @@ struct BrowserTab: Codable, Identifiable, Equatable {
     var error: String?
     enum CodingKeys: String, CodingKey { case id, spaceId, url, title, pinned, favoriteId, folderId, lastActive }
 }
+/// A Today tab that went unused long enough to be archived. Searchable and
+/// restorable from the Archive panel and ⌘T.
+struct ArchivedTab: Codable, Identifiable, Equatable {
+    var id: String
+    var spaceId: String
+    var url: String
+    var title: String
+    var archivedAt: Double
+}
 struct BrowserHistory: Codable, Equatable {
     var url: String
     var title: String
@@ -48,6 +57,10 @@ struct BrowserPreferences: Codable, Equatable {
     var customSidebarWidth: Double? = nil
     var restoreSession = true
     var searchEngine = "google"
+    var tabSleepMinutes: Int? = nil
+    /// Hours a Today tab can go unused before it is archived; 0 turns archiving off.
+    var archiveAfterHours: Int? = nil
+    var colorIntensity: String? = nil
     var sidebarWidth: CGFloat { CGFloat(customSidebarWidth ?? (sidebarSize == "compact" ? 252 : sidebarSize == "wide" ? 320 : 288)) }
 }
 enum PageZoom {
@@ -78,6 +91,11 @@ struct SavedBrowserState: Codable, Equatable {
     var activeSpaceId = "personal"
     var activeTabId: String?
     var preferences = BrowserPreferences()
+    // Restored only when "Pick up where you left off" is on.
+    var closedTabs: [BrowserTab]? = nil
+    var split: [String]? = nil
+    var splitRatio: Double? = nil
+    var archive: [ArchivedTab]? = nil
 
     /// Replace only the complete, unedited starter collection. Custom collections stay intact.
     @discardableResult mutating func updateLegacyDefaultFavorites() -> Bool {
@@ -140,6 +158,11 @@ struct SavedBrowserState: Codable, Equatable {
             activeTabId = tabs.filter { $0.spaceId == activeSpaceId }.max(by: { $0.lastActive < $1.lastActive })?.id
         }
         history = Array(history.filter { Self.webURL($0.url) != nil }.prefix(2000))
+        closedTabs = closedTabs.map { Array($0.filter { validID($0.id) && spaceIDs.contains($0.spaceId) && Self.webURL($0.url) != nil }.prefix(30)) }
+        if let pair = split, pair.count != 2 || !pair.allSatisfy({ id in tabs.contains { $0.id == id } }) { split = nil }
+        if let ratio = splitRatio, !ratio.isFinite || ratio < 0.2 || ratio > 0.8 { splitRatio = nil }
+        archive = archive.map { Array(unique($0.filter { validID($0.id) && spaceIDs.contains($0.spaceId) && Self.webURL($0.url) != nil }, id: { $0.id }).prefix(500)) }
+        if let hours = preferences.archiveAfterHours, ![0, 12, 24, 168].contains(hours) { preferences.archiveAfterHours = nil }
         if !["system", "light", "dark"].contains(preferences.theme) { preferences.theme = "system" }
         if !["fixed", "hover", "hidden"].contains(preferences.sidebarMode) { preferences.sidebarMode = "fixed" }
         if !["compact", "comfortable", "wide"].contains(preferences.sidebarSize) { preferences.sidebarSize = "comfortable" }
@@ -149,8 +172,19 @@ struct SavedBrowserState: Codable, Equatable {
     }
     static func displayAddress(_ text: String) -> String {
         guard let parts = URLComponents(string: text), var host = parts.host, !host.isEmpty else { return text }
+        if parts.scheme?.lowercased() == "derivative" { return text }
         if host.lowercased().hasPrefix("www.") { host = String(host.dropFirst(4)) }
         return host + (parts.port.map { ":\($0)" } ?? "")
+    }
+    static func internalURL(_ text: String) -> URL? {
+        guard let url = URL(string: text),
+              let scheme = url.scheme?.lowercased(), ["derivative", "chrome"].contains(scheme),
+              let host = url.host?.lowercased(), !host.isEmpty,
+              host.range(of: "^[a-z0-9-]+$", options: .regularExpression) != nil else { return nil }
+        var parts = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        parts?.scheme = "derivative"
+        parts?.host = host
+        return parts?.url
     }
     static func webURL(_ text: String) -> URL? {
         guard let url = URL(string: text), ["http", "https"].contains(url.scheme?.lowercased() ?? ""), let host = url.host, !host.isEmpty else { return nil }
@@ -159,6 +193,7 @@ struct SavedBrowserState: Codable, Equatable {
     static func resolve(_ input: String, engine: String) -> URL? {
         let value = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return nil }
+        if let internalTarget = internalURL(value) { return internalTarget }
         if value.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) != nil && !value.hasPrefix("localhost:") && value.range(of: "^[^/:]+\\.[^/:]+:[0-9]+", options: .regularExpression) == nil {
             return webURL(value)
         }
@@ -193,16 +228,20 @@ struct SavedBrowserState: Codable, Equatable {
                 if !FileManager.default.fileExists(atPath: backup.path) { try? FileManager.default.copyItem(at: file, to: backup) }
             }
             saved.sanitize()
-            if !saved.preferences.restoreSession { saved.tabs = []; saved.activeTabId = nil }
+            if !saved.preferences.restoreSession { saved.tabs = []; saved.activeTabId = nil; saved.closedTabs = nil; saved.split = nil }
             state = saved
         } else { state = SavedBrowserState(); state.sanitize() }
     }
     func persist() {
         pending?.cancel()
-        guard let data = try? JSONEncoder().encode(state) else { return }
+        let snapshot = state
         let file = file
         let work = DispatchWorkItem {
-            do { try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try data.write(to: file, options: .atomic) }
+            do {
+                let data = try JSONEncoder().encode(snapshot)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try data.write(to: file, options: .atomic)
+            }
             catch { NSLog("Derivative metadata: %@", error.localizedDescription) }
         }
         pending = work; writes.asyncAfter(deadline: .now()+0.2, execute: work)
@@ -252,12 +291,14 @@ struct SavedBrowserState: Codable, Equatable {
         state = next
         return summary
     }
-    @discardableResult func open(_ url: String, spaceId: String? = nil, favoriteId: String? = nil) -> String? {
+    @discardableResult func open(_ url: String, spaceId: String? = nil, favoriteId: String? = nil, select shouldSelect: Bool = true) -> String? {
         let space = spaceId ?? state.activeSpaceId
         guard SavedBrowserState.webURL(url) != nil, state.spaces.contains(where: { $0.id == space }) else { return nil }
         let ownedFavorite = favoriteId.flatMap { id in state.favorites.contains { $0.id == id && $0.spaceId == space } ? id : nil }
         let tab = BrowserTab(id: UUID().uuidString, spaceId: space, url: url, title: URL(string: url)?.host ?? url, favoriteId: ownedFavorite, lastActive: Date().timeIntervalSince1970)
-        state.tabs.append(tab); select(tab.id); return tab.id
+        state.tabs.append(tab)
+        if shouldSelect { select(tab.id) } else { persist() }
+        return tab.id
     }
     func select(_ id: String) {
         guard let index = state.tabs.firstIndex(where: { $0.id == id }) else { return }
@@ -279,15 +320,52 @@ struct SavedBrowserState: Codable, Equatable {
         }
         persist()
     }
+    /// Move Today tabs unused for `hours` into the archive. Pinned tabs, folder
+    /// tabs, favorites, the active tab, and the given live tabs stay.
+    func archiveIdleTabs(olderThan hours: Int, now: Double = Date().timeIntervalSince1970, keep: Set<String> = []) -> [String] {
+        guard hours > 0 else { return [] }
+        let cutoff = now - Double(hours) * 3600
+        // Timestamps before 2017 are placeholders from old saves or fixtures, not real use.
+    let idle = state.tabs.filter { !$0.pinned && $0.folderId == nil && $0.favoriteId == nil && $0.id != state.activeTabId && !keep.contains($0.id) && $0.lastActive > 1_500_000_000 && $0.lastActive < cutoff }
+        guard !idle.isEmpty else { return [] }
+        var archive = state.archive ?? []
+        for tab in idle {
+            archive.removeAll { $0.url == tab.url && $0.spaceId == tab.spaceId }
+            archive.insert(ArchivedTab(id: UUID().uuidString, spaceId: tab.spaceId, url: tab.url, title: tab.title, archivedAt: now), at: 0)
+        }
+        state.archive = Array(archive.prefix(500))
+        let ids = Set(idle.map(\.id))
+        state.tabs.removeAll { ids.contains($0.id) }
+        persist()
+        return Array(ids)
+    }
+    /// Reopen an archived tab in its Space and drop it from the archive.
+    @discardableResult func restoreArchived(_ id: String) -> String? {
+        guard let item = state.archive?.first(where: { $0.id == id }) else { return nil }
+        state.archive?.removeAll { $0.id == id }
+        let tab = open(item.url, spaceId: item.spaceId)
+        if let tab, let index = state.tabs.firstIndex(where: { $0.id == tab }) { state.tabs[index].title = item.title }
+        return tab
+    }
     func update(_ id: String, title: String, url: String, loading: Bool, back: Bool, forward: Bool) {
         guard let index = state.tabs.firstIndex(where: { $0.id == id }) else { return }
-        state.tabs[index].title = title; state.tabs[index].loading = loading
-        state.tabs[index].canBack = back; state.tabs[index].canForward = forward
-        if SavedBrowserState.webURL(url) != nil { state.tabs[index].url = url }
-        if !loading && SavedBrowserState.webURL(url) != nil {
-            state.history.removeAll { $0.url == url }
-            state.history.insert(BrowserHistory(url: url, title: title, visitedAt: Date().timeIntervalSince1970), at: 0)
-            state.history = Array(state.history.prefix(2000)); persist()
+        let validURL = SavedBrowserState.webURL(url) != nil
+        let nextURL = validURL ? url : state.tabs[index].url
+        let unchanged = state.tabs[index].title == title && state.tabs[index].loading == loading &&
+            state.tabs[index].canBack == back && state.tabs[index].canForward == forward && state.tabs[index].url == nextURL
+        if !unchanged {
+            state.tabs[index].title = title; state.tabs[index].loading = loading
+            state.tabs[index].canBack = back; state.tabs[index].canForward = forward
+            state.tabs[index].url = nextURL
+        }
+        if !loading && validURL {
+            let alreadyLatest = state.history.first?.url == url && state.history.first?.title == title
+            if !alreadyLatest {
+                state.history.removeAll { $0.url == url }
+                state.history.insert(BrowserHistory(url: url, title: title, visitedAt: Date().timeIntervalSince1970), at: 0)
+                if state.history.count > 2000 { state.history = Array(state.history.prefix(2000)) }
+                persist()
+            }
         }
     }
 }

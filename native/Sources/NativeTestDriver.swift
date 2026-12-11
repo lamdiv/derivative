@@ -132,6 +132,20 @@ import Foundation
             case "shortcut": shortcut(Int32(command["key"] as? Int ?? 0))
             case "recent": controller.recent(command["step"] as? Int ?? 1)
             case "commitRecent": controller.commitRecent()
+            case "find":
+                controller.showFind()
+                controller.findBar?.field.stringValue = command["text"] as? String ?? ""
+                (command["text"] as? String ?? "").withCString { DerivativeFind($0, true, false) }
+            case "findNext": controller.findBar?.findNext()
+            case "closeFind": controller.hideFind()
+            case "capture":
+                // Render the native chrome (not webpage pixels) to a PNG for visual review.
+                let view: NSView = command["target"] as? String == "sidebar" ? controller.sidebarContent : controller.root
+                if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: command["path"] as? String ?? "/dev/null"))
+                }
+            case "tabMute": controller.perform("tab.mute", ["id": id, "muted": String(command["muted"] as? Bool ?? true)])
             default:
                 var values: [String: String] = [:]
                 for (key, value) in command { if let string = value as? String { values[key] = string } }
@@ -172,7 +186,10 @@ import Foundation
                 "suggestions": nativeSuggestions(command["query"] as? String ?? "", store: controller.store).map { ["id": $0.id, "kind": $0.kind, "url": $0.url] },
                 "downloads": controller.model.downloads.map { ["id": $0.id, "path": $0.path, "name": $0.name, "status": $0.status] },
                 "pageFrames": controller.pageHost.subviews.filter { $0 !== controller.home && $0 !== controller.splitDivider && !$0.isHidden }.map { rect($0.frame) },
-                "state": state, "loadedPages": DerivativePageCount(),
+                "state": state, "loadedPages": DerivativePageCount(), "sleepingIDs": Array(controller.model.sleepingIDs), "audibleIDs": Array(controller.model.audibleIDs), "mutedIDs": Array(controller.model.mutedIDs),
+                "peekOpen": controller.peekTab != nil, "peekID": controller.peekTab?.id ?? "", "peekURL": controller.model.peekURL, "peekTitle": controller.model.peekTitle,
+                "closedTabCount": controller.closedTabs.count,
+                "findOpen": controller.findBar != nil, "findStatus": controller.findBar?.statusText ?? "",
                 "searchSelectionLength": (controller.window.firstResponder as? NSTextView)?.selectedRange.length ?? -1,
                 "searchBounds": rect(controller.searchPanel?.frame ?? .zero), "searchOpen": controller.searchPanel != nil, "homeVisible": !controller.home.isHidden, "clearingTabs": controller.model.clearingTabs,
                 "sidebarVisible": !controller.sidebar.isHidden, "pageBounds": rect(bounds),

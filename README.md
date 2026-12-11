@@ -6,8 +6,8 @@
 <p align="center">A little space for a curious internet.</p>
 <p align="center"><strong>A native macOS browser, powered by Chromium.</strong><br />Inspired by the little things that made Arc feel like home.</p>
 <p align="center">
-  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v0.1.0-preview.6/Derivative-0.1.0-preview.6-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
-  Apple Silicon · macOS 14+ · v0.1.0-preview.6 · Signed &amp; notarized preview
+  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v0.1.0-preview.9/Derivative-0.1.0-preview.9-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
+  Apple Silicon · macOS 14+ · v0.1.0-preview.9 · Signed &amp; notarized preview
 </p>
 <p align="center">
   <a href="#get-started">Get started</a> ·
@@ -41,15 +41,15 @@ Music: “Bossa Antigua” by Kevin MacLeod, licensed under CC BY 4.0. [Soundtra
 | **Bring your bookmarks** | Settings → Import brings over bookmarks and history from browser profiles or exported bookmark HTML. |
 | **Tabs that stay tidy** | Pin tabs, make folders, or clear Today while keeping pinned tabs and favorites. |
 | **Two pages together** | Drag one tab onto another for a live, resizable split view. |
-| **A little personality** | Soft lilac, mint, peach, sky, rose, butter, and cloud palettes, with light, dark, and system appearance. |
+| **A little personality** | Ten two-tone Space themes (Lavender, Ocean, Mint, Aurora, Midnight, Rose, Sunset, Coral, Amber, Graphite) with gradient sidebars, a Vivid option, and light, dark, and system appearance. |
 
 The interface is built with **SwiftUI and AppKit**. Websites run in **Chromium through CEF**. Liquid Glass is available on macOS 26+, with a frosted fallback on earlier systems.
 
 ## Get started
 
-**[Download the macOS preview (.dmg)](https://github.com/lamdiv/derivative/releases/download/v0.1.0-preview.6/Derivative-0.1.0-preview.6-macos-arm64.dmg)** for Apple Silicon, macOS 14 or later. Open the DMG and drag **Derivative** to **Applications**. Find the ZIP alternative, SHA-256 checksums, and release notes on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v0.1.0-preview.6)**.
+**[Download the macOS preview (.dmg)](https://github.com/lamdiv/derivative/releases/download/v0.1.0-preview.9/Derivative-0.1.0-preview.9-macos-arm64.dmg)** for Apple Silicon, macOS 14 or later. Open the DMG and drag **Derivative** to **Applications**. Find the ZIP alternative, SHA-256 checksums, and release notes on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v0.1.0-preview.9)**.
 
-The current preview is **Developer ID signed and notarized by Apple**, with notarization tickets attached to the app and DMG. macOS may still show its normal downloaded-app confirmation. The older v0.1.0-preview.1 release remains unnotarized. Automatic updates are not available yet; download new versions from Releases.
+The current preview is **Developer ID signed and notarized by Apple**, with notarization tickets attached to the app and DMG. macOS may still show its normal downloaded-app confirmation. The older v0.1.0-preview.1 release remains unnotarized. In-app updates via Sparkle are available starting in preview.6 through **Derivative → Check for Updates…**.
 
 ### Build from source
 

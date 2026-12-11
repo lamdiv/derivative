@@ -39,15 +39,27 @@ const char* DerivativeContextMenuSnapshot(void);
 bool DerivativeTestContextCommand(int command);
 bool DerivativeHasDevTools(void);
 bool DerivativeOpenPasswords(const char* space, const char* name);
+bool DerivativeOpenInternalPage(const char* space, const char* name, const char* url);
 int DerivativePasswordWindowCount(void);
 bool DerivativeImportPasswords(const char* space, const char* name, const char* path, const char* token);
 bool DerivativeContinuePasswordImport(const char* space, const char* selected, const char* token);
 void DerivativePasswordImportResult(const char* token, const char* json);
 void DerivativeCloseDevTools(void);
-void DerivativeOpenPopup(const char* opener, const char* url);
+// mode: 0 foreground tab, 1 background tab (⌘-click), 2 peek (⇧-click).
+void DerivativeOpenPopup(const char* opener, const char* url, int mode);
+void DerivativeSetPeek(const char* id);
+void DerivativeSetPeekFrame(double x, double y, double width, double height);
 void DerivativeShowError(const char* message);
 void DerivativeTabError(const char* id, const char* message);
 void DerivativeShortcut(int key);
+void DerivativeFind(const char* text, bool forward, bool findNext);
+void DerivativeStopFind(void);
+void DerivativeFindResult(int count, int active, bool final);
+int DerivativeSleepIdlePages(double seconds);
+void DerivativeTabSlept(const char* id);
+void DerivativeProbeAudio(void);
+void DerivativeSetTabMuted(const char* id, bool muted);
+void DerivativeTabAudio(const char* id, bool audible, bool muted);
 #ifdef __cplusplus
 }
 #endif

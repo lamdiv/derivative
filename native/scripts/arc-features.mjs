@@ -1,0 +1,79 @@
+// Auto-archive, restore after restart, ⌘T commands, and the peek card, on an isolated profile.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, mkdir, rm, realpath, writeFile, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { command, waitFor } from './driver.mjs';
+
+const server=createServer((req,res)=>{res.setHeader('content-type','text/html');res.end(`<!doctype html><title>Page ${req.url}</title><h1>${req.url}</h1>`);});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const address=`http://127.0.0.1:${server.address().port}`;
+const profile=await mkdtemp(join(tmpdir(),'derivative-arc-'));
+const driver=join(profile,'test-driver');
+const executable=await realpath(resolve('native/build/Derivative.app/Contents/MacOS/Derivative'));
+const now=Date.now()/1000, old=now-13*3600;
+const tab=(id,path,extra={})=>({id,spaceId:'personal',url:address+path,title:'Page '+path,pinned:false,lastActive:now,...extra});
+// Seed: one stale Today tab, one stale pinned tab, and two fresh tabs open in a split.
+await mkdir(profile,{recursive:true});
+await writeFile(join(profile,'native-state.json'),JSON.stringify({version:2,activeSpaceId:'personal',activeTabId:'fresh',
+  spaces:[{id:'personal',name:'Personal',icon:'camera.macro',color:'lavender'}],favorites:[],folders:[],history:[],
+  tabs:[tab('stale','/stale',{lastActive:old}),tab('pinnedold','/pinned',{lastActive:old,pinned:true}),tab('fresh','/fresh'),tab('other','/other')],
+  split:['fresh','other'],splitRatio:0.4,closedTabs:[tab('gone','/gone')],
+  preferences:{theme:'dark',sidebarMode:'fixed',sidebarSize:'comfortable',searchEngine:'google',restoreSession:true}}));
+let app,logs='';
+function launch(){app=spawn(executable,['--use-mock-keychain'],{env:{...process.env,DERIVATIVE_NATIVE_USER_DATA:profile,DERIVATIVE_NATIVE_TEST_DIRECTORY:driver,DERIVATIVE_NATIVE_AUTOMATED:'1'},stdio:['ignore','ignore','pipe']});app.stderr.on('data',c=>{logs+=c;});}
+async function quit(){const exited=new Promise(r=>app.once('exit',r));await command(driver,'quit').catch(()=>{});await Promise.race([exited,new Promise(r=>setTimeout(r,8000))]);if(app.exitCode===null)app.kill();}
+const snapshot=(query)=>command(driver,'snapshot',query?{query}:{});
+try{
+  launch();
+  await waitFor(async()=>{try{return (await snapshot()).state.tabs.length>0;}catch{return false;}},'Browser did not start');
+  let s=await snapshot();
+  // Archive: the stale Today tab moves to the archive; pinned and fresh tabs stay.
+  assert.deepEqual(s.state.tabs.map(t=>t.id).sort(),['fresh','other','pinnedold']);
+  assert.equal(s.state.archive.length,1);assert.equal(s.state.archive[0].url,address+'/stale');
+  // Restore: split view and the closed-tab list came back.
+  assert.deepEqual(s.splitIDs,['fresh','other']);assert.equal(s.closedTabCount,1);
+  // ⌘T: archived tabs and commands are searchable.
+  s=await snapshot('archive');assert.ok(s.suggestions.some(r=>r.kind==='archive'&&r.url===address+'/stale'),'archive listing');
+  s=await snapshot('stale');assert.ok(s.suggestions.some(r=>r.kind==='archive'),'archived match in normal search');
+  s=await snapshot('dark');assert.equal(s.suggestions[0].id,'command.darkMode','dark mode command first');
+  s=await snapshot('new sp');assert.equal(s.suggestions[0].id,'command.newSpace');
+  s=await snapshot('copy');assert.ok(s.suggestions.some(r=>r.id==='copy'));
+  await command(driver,'command.darkMode');await waitFor(async()=>(await snapshot()).dark===false,'dark mode toggle');
+  const spaces=(await snapshot()).state.spaces.length;
+  await command(driver,'command.newSpace');await waitFor(async()=>(await snapshot()).state.spaces.length===spaces+1,'new Space command');
+  await command(driver,'selectSpace',{id:'personal'}).catch(()=>{});
+  // Restore from archive.
+  const archivedID=(await snapshot()).state.archive[0].id;
+  await command(driver,'archive.restore',{id:archivedID});
+  await waitFor(async()=>{const s=await snapshot();return s.state.tabs.some(t=>t.url===address+'/stale')&&s.state.archive.length===0;},'restore from archive');
+  // Peek: opens as a card over the page, not in the sidebar; close discards it, keep adopts it.
+  const count=(await snapshot()).state.tabs.length;
+  await command(driver,'peek.open',{url:address+'/peek1'});
+  await waitFor(async()=>{const s=await snapshot();return s.peekOpen&&s.peekTitle==='Page /peek1';},'peek did not load');
+  s=await snapshot();assert.equal(s.state.tabs.length,count,'peek must not add a sidebar tab');
+  await command(driver,'peek.close');
+  await waitFor(async()=>!(await snapshot()).peekOpen,'peek close');
+  assert.equal((await snapshot()).state.tabs.length,count);
+  await command(driver,'peek.open',{url:address+'/peek2'});
+  await waitFor(async()=>(await snapshot()).peekTitle==='Page /peek2','peek 2 did not load');
+  await command(driver,'peek.keep');
+  await waitFor(async()=>{const s=await snapshot();return !s.peekOpen&&s.state.tabs.length===count+1&&s.state.tabs.find(t=>t.id===s.state.activeTabId)?.url===address+'/peek2';},'peek keep');
+  // Restore across a restart: close a tab, split two tabs, quit and relaunch.
+  const kept=(await snapshot()).state.tabs;const a=kept.find(t=>t.url===address+'/fresh'),b=kept.find(t=>t.url===address+'/other');
+  await command(driver,'selectTab',{id:a.id});await command(driver,'split.open',{id:b.id});
+  await waitFor(async()=>(await snapshot()).splitIDs.length===2,'split open');
+  await quit();
+  const saved=JSON.parse(await readFile(join(profile,'native-state.json'),'utf8'));
+  assert.equal(saved.split?.length,2,'split saved');assert.ok((saved.closedTabs?.length??0)>=1,'closed tabs saved');
+  launch();
+  await waitFor(async()=>{try{return (await snapshot()).splitIDs.length===2;}catch{return false;}},'split not restored after restart');
+  assert.ok((await snapshot()).closedTabCount>=1,'closed tabs not restored');
+  // Turning restore off forgets them.
+  await command(driver,'preferences',{restoreSession:'false'});
+  s=await snapshot();assert.equal(s.state.split,undefined);assert.equal(s.state.closedTabs,undefined);
+  console.log('PASS: idle Today tabs archive and restore, split views and closed tabs survive restart, ⌘T runs commands and finds archived tabs, and peek cards close or become tabs.');
+}catch(error){console.error(logs.slice(-3000));throw error;}
+finally{if(app&&app.exitCode===null){const exited=new Promise(r=>app.once('exit',r));app.kill();await exited;}server.close();await rm(profile,{recursive:true,force:true,maxRetries:5});}

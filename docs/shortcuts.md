@@ -6,6 +6,8 @@ Derivative uses Arc-style defaults. This reference is also available in **Settin
 | --- | --- |
 | ⌘T | Search or open a new tab after confirmation |
 | ⌘L | Edit the current address |
+| ⌘F | Find in page |
+| ⌘G / ⌘⇧G | Next / previous match |
 | ⌘S | Show / hide the sidebar |
 | ⌘W | Close the active tab |
 | ⌘⇧T | Reopen the last closed tab in this app session |

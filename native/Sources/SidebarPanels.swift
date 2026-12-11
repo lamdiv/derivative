@@ -22,6 +22,44 @@ struct NativeSplitGroup: View {
             }
     }
 }
+/// Arc-style download bulletin: a small card that rises above the sidebar
+/// footer when a download starts, tracks progress, and fades after it ends.
+struct DownloadToast: View {
+    @ObservedObject var model: BrowserModel
+    let item: BrowserDownload
+    private var live: BrowserDownload { model.downloads.first { $0.id == item.id } ?? item }
+    var body: some View {
+        let current = live
+        HStack(spacing: 10) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 8).fill(model.accent.opacity(0.18)).frame(width: 32, height: 32)
+                Image(systemName: current.status == "completed" ? "checkmark" : current.status == "progressing" ? "arrow.down" : "exclamationmark")
+                    .font(.system(size: 13, weight: .semibold)).foregroundStyle(model.accent)
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                Text(current.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                if current.status == "progressing" {
+                    ProgressView(value: current.total > 0 ? current.received/current.total : nil).controlSize(.mini).tint(model.accent)
+                } else {
+                    Text(current.status == "completed" ? "Downloaded · click to open" : current.status.capitalized)
+                        .font(.system(size: 10)).foregroundStyle(.secondary)
+                }
+            }
+            Spacer(minLength: 0)
+            Button { withAnimation(.easeOut(duration: 0.15)) { model.downloadToast = nil } } label: {
+                Image(systemName: "xmark").font(.system(size: 9, weight: .semibold)).frame(width: 20, height: 20).contentShape(Rectangle())
+            }.foregroundStyle(.secondary).accessibilityLabel("Dismiss download notice")
+        }
+        .padding(10).foregroundStyle(model.ink)
+        .derivativeGlass(model, radius: 12, kind: .panel, elevated: true)
+        .contentShape(RoundedRectangle(cornerRadius: 12))
+        .onTapGesture {
+            if current.status == "completed" { model.send("download.open", id: current.id); model.downloadToast = nil }
+            else { model.downloadsExpanded = true }
+        }
+        .accessibilityElement(children: .combine).accessibilityLabel("Download \(current.name), \(current.status)")
+    }
+}
 struct SidebarDownloads: View {
     @ObservedObject var model: BrowserModel
     var body: some View {
@@ -36,9 +74,10 @@ struct SidebarDownloads: View {
                     }
                 }
         }.help("Downloads")
+            .onHover { model.hoverDownloads($0) }
             .accessibilityLabel(model.downloadsExpanded ? "Collapse downloads" : "Expand downloads")
             .popover(isPresented: $model.downloadsExpanded, arrowEdge: .bottom) {
-                panel
+                panel.onHover { model.hoverDownloads($0) }
             }
     }
     private var panel: some View {
@@ -60,7 +99,7 @@ struct SidebarDownloads: View {
             } else {
                 ScrollView {
                     VStack(spacing: 7) {
-                        ForEach(model.downloads.reversed()) { item in
+                        ForEach(model.downloads) { item in
                             HStack(spacing: 10) {
                                 Image(systemName: "doc").font(.system(size: 18)).foregroundStyle(model.accent)
                                     .frame(width: 30, height: 34)

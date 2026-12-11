@@ -63,6 +63,10 @@ try{
   assert.equal(await study.evaluate(()=>document.cookie),'');
   await study.evaluate(()=>{document.cookie='profile=study; Path=/; Max-Age=86400';localStorage.setItem('profile','study');});
   await command(driver,'selectSpace',{id:'work'});
+  const tabsBeforeBlocked=(await snapshot()).state.tabs.length;
+  await work.evaluate(url=>{window.open(url);return true;},address+'/blocked-popup',false);
+  await new Promise(r=>setTimeout(r,700));
+  assert.equal((await snapshot()).state.tabs.length,tabsBeforeBlocked,'Script-initiated popups without a click must be blocked');
   await work.evaluate(url=>{window.open(url);return true;},address+'/popup',true);const popup=await page('/popup');
   assert.match(await popup.evaluate(()=>document.cookie),/profile=work/,'Popup tab must use its opener’s profile');
   assert.equal((await snapshot()).state.activeSpaceId,'work');
