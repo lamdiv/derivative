@@ -1,18 +1,11 @@
-# Derivative 0.1.0-preview.9
+# Derivative 0.1.0-preview.10
 
 A signed and Apple-notarized preview for Apple Silicon Macs running macOS 14 or later.
 
 ## New in this preview
 
-- A new app icon: a flat d′ with a soft white-to-lilac blend, on a deep violet tile with a rose glow.
-- Find in page (⌘F), idle tab sleep, and a popup blocker.
-- Tabs playing audio show a speaker you can click to mute.
-- Permission prompts only appear for the tab you are looking at.
-- Richer two-tone Space themes with gradient sidebars, a Vivid color intensity, and a calmer near-neutral dark mode.
-- Solid Arc-style favorite tiles tinted with the Space color.
-- Downloads open on hover, with a download card for the current download.
-- Auto-archive for old tabs, a peek card, ⌘T commands, and session restore after restarting.
-- `chrome://` internal pages open in a tab.
+- Split view works like Arc: drag a tab from the sidebar onto the left or right half of the page.
+- The Pinned section no longer leaves empty space when nothing is pinned. A slim "Drop here to pin" target appears while you drag a tab.
 
 ## Install or update
 

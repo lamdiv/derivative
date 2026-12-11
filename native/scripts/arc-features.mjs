@@ -61,6 +61,16 @@ try{
   await waitFor(async()=>(await snapshot()).peekTitle==='Page /peek2','peek 2 did not load');
   await command(driver,'peek.keep');
   await waitFor(async()=>{const s=await snapshot();return !s.peekOpen&&s.state.tabs.length===count+1&&s.state.tabs.find(t=>t.id===s.state.activeTabId)?.url===address+'/peek2';},'peek keep');
+  // Dragging a sidebar tab onto the page splits it beside the current tab.
+  {const tabs=(await snapshot()).state.tabs;const a=tabs.find(t=>t.url===address+'/fresh'),b=tabs.find(t=>t.url===address+'/other');
+  await command(driver,'selectTab',{id:a.id});await command(driver,'dragTab',{id:b.id});
+  await waitFor(async()=>(await snapshot()).splitDropAttached,'page drop target did not appear while dragging');
+  await command(driver,'splitDrop',{id:b.id,left:true});
+  await waitFor(async()=>{const s=await snapshot();return s.splitIDs.join()===[b.id,a.id].join()&&!s.splitDropAttached;},'drop on the left half did not split');
+  await command(driver,'split.close');await command(driver,'selectTab',{id:a.id});
+  await command(driver,'splitDrop',{id:b.id,left:false});
+  await waitFor(async()=>{const s=await snapshot();return s.splitIDs.join()===[a.id,b.id].join()&&s.state.activeTabId===b.id;},'drop on the right half did not split');
+  await command(driver,'split.close');}
   // Restore across a restart: close a tab, split two tabs, quit and relaunch.
   const kept=(await snapshot()).state.tabs;const a=kept.find(t=>t.url===address+'/fresh'),b=kept.find(t=>t.url===address+'/other');
   await command(driver,'selectTab',{id:a.id});await command(driver,'split.open',{id:b.id});

@@ -171,14 +171,26 @@ struct SidebarView: View {
                             Spacer()
                             Menu { Button("New folder") { model.send("folder.create") }; Button("Archived tabs…") { model.send("command.archive") }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
                         }.padding(.vertical, 6)
-                        VStack(alignment: .leading, spacing: 5) {
-                            groupLabel("Pinned", pinned: true)
-                            if splitAnchor?.pinned == true && splitAnchor?.folderId == nil { NativeSplitGroup(model: model) }
-                            ForEach(visibleTabs.filter { $0.pinned && $0.folderId == nil }) { NativeTabRow(model: model, tab: $0) }
-                            ForEach(model.store.state.folders.filter { $0.spaceId == model.store.state.activeSpaceId }) { folder in FolderRow(model: model, folder: folder) }
-                        }.frame(maxWidth: .infinity, minHeight: 55, alignment: .topLeading).contentShape(Rectangle())
-                            .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "pinned", id: model.store.state.activeSpaceId))
-                        Divider().opacity(0.25).padding(.vertical, 4)
+                        if !pinnedEmpty {
+                            VStack(alignment: .leading, spacing: 5) {
+                                groupLabel("Pinned", pinned: true)
+                                if splitAnchor?.pinned == true && splitAnchor?.folderId == nil { NativeSplitGroup(model: model) }
+                                ForEach(visibleTabs.filter { $0.pinned && $0.folderId == nil }) { NativeTabRow(model: model, tab: $0) }
+                                ForEach(model.store.state.folders.filter { $0.spaceId == model.store.state.activeSpaceId }) { folder in FolderRow(model: model, folder: folder) }
+                            }.frame(maxWidth: .infinity, alignment: .topLeading).padding(.bottom, 4).contentShape(Rectangle())
+                                .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "pinned", id: model.store.state.activeSpaceId))
+                            Divider().opacity(0.25).padding(.vertical, 4)
+                        } else if draggingTab {
+                            // Nothing pinned: a slim target appears only while dragging a tab.
+                            HStack(spacing: 6) { Image(systemName: "pin"); Text("Drop here to pin") }
+                                .font(.system(size: 11, weight: .medium)).foregroundStyle(model.dropTarget == "pinned:"+model.store.state.activeSpaceId ? model.ink : model.ink.opacity(0.55))
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(model.accent.opacity(model.dropTarget == "pinned:"+model.store.state.activeSpaceId ? 0.22 : 0.08)))
+                                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(model.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                .contentShape(Rectangle())
+                                .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "pinned", id: model.store.state.activeSpaceId))
+                                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                        }
                         VStack(alignment: .leading, spacing: 5) {
                             groupLabel("Today", pinned: false)
                             if splitAnchor?.pinned == false { NativeSplitGroup(model: model) }
@@ -234,7 +246,12 @@ struct SidebarView: View {
         .preferredColorScheme(model.dark ? .dark : .light)
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .animation(.easeOut(duration: 0.16), value: model.store.currentFavorites.map(\.id))
+        .animation(.spring(response: 0.26, dampingFraction: 0.9), value: draggingTab)
         .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "sidebar", id: ""))
+    }
+    private var draggingTab: Bool { model.dragging.map { $0.hasPrefix("tab:") || $0.hasPrefix("favorite:") } ?? false }
+    private var pinnedEmpty: Bool {
+        !visibleTabs.contains { $0.pinned && $0.folderId == nil } && !model.store.state.folders.contains { $0.spaceId == model.store.state.activeSpaceId } && splitAnchor?.pinned != true
     }
     private var splitAnchor: BrowserTab? { model.store.state.tabs.first { $0.id == model.splitIDs.first } }
     private var visibleTabs: [BrowserTab] { model.store.currentTabs.filter { $0.favoriteId == nil && !model.splitIDs.contains($0.id) } }
@@ -432,6 +449,7 @@ struct SidebarDrop: DropDelegate {
     }
     func updateTarget(y: CGFloat) {
         if kind == "space", model.dragging?.hasPrefix("favorite:") == true, model.dropTarget != "space:"+id { model.dropTarget = "space:"+id }
+        if kind == "pinned", model.dragging != nil, model.dropTarget != "pinned:"+id { model.dropTarget = "pinned:"+id }
         if kind == "tab", canDrop, let token = model.dragging, token.hasPrefix("tab:"), token != "tab:"+id {
             let source = String(token.dropFirst(4))
             let sameSpace = model.store.state.tabs.first { $0.id == source }?.spaceId == model.store.state.tabs.first { $0.id == id }?.spaceId
