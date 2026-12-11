@@ -1,0 +1,41 @@
+// Real modifier-clicks on ordinary links: ⇧ opens a peek, ⌘ a background tab, plain stays put.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, rm, realpath } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { NativeTarget } from './target.mjs';
+import { command, waitFor } from './driver.mjs';
+
+const server=createServer((req,res)=>{res.setHeader('content-type','text/html');res.end(req.url==='/'?`<!doctype html><title>Links</title><a id="l" href="/target" style="display:block;position:fixed;left:0;top:0;width:300px;height:100px;font-size:40px">target</a>`:`<!doctype html><title>Target ${req.url}</title><h1>${req.url}</h1>`);});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const address=`http://127.0.0.1:${server.address().port}`;
+const profile=await mkdtemp(join(tmpdir(),'derivative-links-'));
+const driver=join(profile,'test-driver');
+const executable=await realpath(resolve('native/build/Derivative.app/Contents/MacOS/Derivative'));
+const ports=createServer();await new Promise(r=>ports.listen(0,'127.0.0.1',r));const port=ports.address().port;await new Promise(r=>ports.close(r));
+const app=spawn(executable,['--use-mock-keychain',`--remote-debugging-port=${port}`],{env:{...process.env,DERIVATIVE_NATIVE_USER_DATA:profile,DERIVATIVE_NATIVE_TEST_DIRECTORY:driver,DERIVATIVE_NATIVE_AUTOMATED:'1'},stdio:['ignore','ignore','pipe']});
+let logs='';app.stderr.on('data',c=>{logs+=c;});
+const snapshot=()=>command(driver,'snapshot');
+let target;
+async function click(modifiers){
+  for(const type of ['mousePressed','mouseReleased']) await target.send('Input.dispatchMouseEvent',{type,x:50,y:40,button:'left',clickCount:1,modifiers});
+}
+try{
+  await waitFor(async()=>{try{return (await fetch(`http://127.0.0.1:${port}/json/list`)).ok;}catch{return false;}},'Browser did not start');
+  await command(driver,'submit',{input:address+'/',newTab:true});
+  let info;await waitFor(async()=>{const list=await fetch(`http://127.0.0.1:${port}/json/list`).then(r=>r.json());info=list.find(p=>p.url===address+'/');return !!info;},'page');
+  target=new NativeTarget(info.webSocketDebuggerUrl);await target.ready;
+  await waitFor(async()=>await target.evaluate(()=>!!document.getElementById('l')),'link rendered');
+  const count=(await snapshot()).state.tabs.length;
+  await click(8); // Shift
+  await waitFor(async()=>{const s=await snapshot();return s.peekOpen&&s.peekURL===address+'/target';},'⇧-click did not open a peek');
+  assert.equal((await snapshot()).state.tabs.length,count,'peek must not add a tab');
+  await command(driver,'peek.close');await waitFor(async()=>!(await snapshot()).peekOpen,'peek close');
+  await click(4); // Meta (⌘): background tab
+  await waitFor(async()=>(await snapshot()).state.tabs.length===count+1,'⌘-click did not open a background tab');
+  {const s=await snapshot();assert.equal(s.state.tabs.find(t=>t.id===s.state.activeTabId).url,address+'/','⌘-click keeps the current tab');}
+  console.log('PASS: real ⇧-click opens a peek and ⌘-click opens a background tab.');
+}catch(error){console.error(logs.slice(-2000));throw error;}
+finally{target?.close();const exited=new Promise(r=>app.once('exit',r));app.kill();await exited;server.close();await rm(profile,{recursive:true,force:true,maxRetries:5});}

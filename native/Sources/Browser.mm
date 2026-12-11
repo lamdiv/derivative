@@ -298,6 +298,16 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     }];
     return true;
   }
+  // Modifier-clicks on ordinary links (⌘, ⇧, ⌘⇧, middle-click) arrive here, not in OnBeforePopup.
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString& url,
+      WindowOpenDisposition disposition, bool user_gesture) override {
+    if (!user_gesture || !IsWebsite(url)) return false;
+    const int mode = disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_FOREGROUND_TAB ? 0 :
+        (disposition == CEF_WOD_NEW_WINDOW || disposition == CEF_WOD_NEW_POPUP) ? 2 : -1;
+    if (mode < 0) return false;
+    DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(), mode);
+    return true;
+  }
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
       const CefString& url, const CefString&, WindowOpenDisposition disposition, bool user_gesture,
       const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,

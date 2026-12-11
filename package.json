@@ -18,14 +18,15 @@
     "test:state": "mkdir -p native/build && xcrun swiftc -swift-version 5 -module-cache-path native/.cache/swift-modules native/Sources/BrowserState.swift native/Sources/BrowserImport.swift native/Sources/Organization.swift native/Sources/FavoriteLayout.swift native/Tests/StateTests.swift -o native/build/state-tests && native/build/state-tests",
     "test:engine": "python3 native/Tests/EngineBuildTests.py && python3 native/Tests/ReleaseSigningTests.py && python3 native/Tests/SparkleCacheTests.py",
     "test:browser": "node native/scripts/verify.mjs",
-    "test:integration": "node native/scripts/verify.mjs && node native/scripts/tabs-profiles.mjs && node native/scripts/sidebar-layout.mjs && node native/scripts/sidebar-animation.mjs && node native/scripts/features.mjs && node native/scripts/find-sleep.mjs && node native/scripts/context-menu.mjs && node native/scripts/media.mjs && node native/scripts/import-browser.mjs && node native/scripts/passwords-browser.mjs && node native/scripts/arc-features.mjs",
+    "test:integration": "node native/scripts/verify.mjs && node native/scripts/tabs-profiles.mjs && node native/scripts/sidebar-layout.mjs && node native/scripts/sidebar-animation.mjs && node native/scripts/features.mjs && node native/scripts/find-sleep.mjs && node native/scripts/context-menu.mjs && node native/scripts/media.mjs && node native/scripts/import-browser.mjs && node native/scripts/passwords-browser.mjs && node native/scripts/arc-features.mjs && node native/scripts/link-clicks.mjs",
     "test:favicons": "node native/scripts/favicons.mjs",
     "test:find-sleep": "node native/scripts/find-sleep.mjs",
     "test:import": "mkdir -p native/build && xcrun swiftc -swift-version 5 -module-cache-path native/.cache/swift-modules native/Sources/BrowserState.swift native/Sources/BrowserImport.swift native/Tests/ImportTests.swift -o native/build/import-tests && native/build/import-tests",
     "test:import-browser": "node native/scripts/import-browser.mjs",
     "test:passwords-browser": "node native/scripts/passwords-browser.mjs",
     "test:search": "mkdir -p native/build && xcrun swiftc -swift-version 5 -module-cache-path native/.cache/swift-modules native/Sources/BrowserState.swift native/Sources/BrowserImport.swift native/Sources/SearchSuggestions.swift native/Sources/SearchModel.swift native/Sources/NativeSearchField.swift native/Tests/SearchTests.swift -o native/build/search-tests && native/build/search-tests",
-    "test:arc-features": "node native/scripts/arc-features.mjs"
+    "test:arc-features": "node native/scripts/arc-features.mjs",
+    "test:link-clicks": "node native/scripts/link-clicks.mjs"
   },
   "devDependencies": {
     "playwright": "1.64.1"
