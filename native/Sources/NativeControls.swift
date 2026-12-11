@@ -101,9 +101,13 @@ struct SiteIcon: View {
     var allowsNetwork = true
     var networkDelay: UInt64 = 0
     @SidebarRowState<NSImage?> private var icon = nil
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         Group {
-            if let icon { Image(nsImage: icon).resizable().scaledToFit() }
+            if let icon {
+                if scheme == .dark && FaviconLoader.shared.isDarkMonochrome(icon) { Image(nsImage: icon).resizable().scaledToFit().colorInvert() }
+                else { Image(nsImage: icon).resizable().scaledToFit() }
+            }
             else { Text(String(title.prefix(1)).uppercased()).font(.system(size: size*0.7, weight: .semibold)).frame(maxWidth: .infinity, maxHeight: .infinity).background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 4)) }
         }.frame(width: size, height: size).accessibilityHidden(true)
             .task(id: "\(allowsNetwork):\(url)") {

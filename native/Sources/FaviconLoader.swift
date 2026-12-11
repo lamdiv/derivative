@@ -24,6 +24,30 @@ import ImageIO
         parts.user = nil; parts.password = nil; parts.fragment = nil
         return parts.url
     }
+    private var darkMarks: [ObjectIdentifier: Bool] = [:]
+    /// True for near-black, colorless icons (GitHub, X, Notion…) that vanish
+    /// on a dark sidebar. Those are shown inverted in dark mode, as Arc does.
+    func isDarkMonochrome(_ image: NSImage) -> Bool {
+        let key = ObjectIdentifier(image)
+        if let known = darkMarks[key] { return known }
+        var pixels = [UInt8](repeating: 0, count: 16 * 16 * 4)
+        var result = false
+        if let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+           let context = CGContext(data: &pixels, width: 16, height: 16, bitsPerComponent: 8, bytesPerRow: 64,
+                                   space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+            context.draw(cg, in: CGRect(x: 0, y: 0, width: 16, height: 16))
+            var count = 0.0, luminance = 0.0, chroma = 0.0
+            for i in stride(from: 0, to: pixels.count, by: 4) where pixels[i+3] > 160 {
+                let a = Double(pixels[i+3]) / 255
+                let r = Double(pixels[i]) / 255 / a, g = Double(pixels[i+1]) / 255 / a, b = Double(pixels[i+2]) / 255 / a
+                luminance += 0.2126*r + 0.7152*g + 0.0722*b; chroma += max(r, g, b) - min(r, g, b); count += 1
+            }
+            // Mostly-transparent glyphs only: a full dark square tile is the site's own design.
+            if count > 12 && count < 16*16*0.9 { result = luminance/count < 0.25 && chroma/count < 0.12 }
+        }
+        darkMarks[key] = result
+        return result
+    }
     func cachedImage(for value: String) -> NSImage? {
         guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return nil }
         origin.path = "/"; origin.query = nil
