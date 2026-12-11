@@ -36,6 +36,8 @@ struct BrowserDownload: Identifiable {
     @Published var dropTarget: String?
     @Published var downloads: [BrowserDownload] = []
     @Published var downloadsExpanded = false
+    @Published var peekTitle = ""
+    @Published var peekURL = ""
     /// The latest download, shown as a small card above the sidebar footer.
     @Published var downloadToast: BrowserDownload?
     var downloadToastWork: DispatchWorkItem?
@@ -167,7 +169,7 @@ struct SidebarView: View {
                             SpaceGlyph(icon: model.store.space.icon).foregroundStyle(model.accent)
                             Text(model.store.space.name).font(.system(size: 13, weight: .semibold))
                             Spacer()
-                            Menu { Button("New folder") { model.send("folder.create") }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
+                            Menu { Button("New folder") { model.send("folder.create") }; Button("Archived tabs…") { model.send("command.archive") }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
                         }.padding(.vertical, 6)
                         VStack(alignment: .leading, spacing: 5) {
                             groupLabel("Pinned", pinned: true)
@@ -517,7 +519,8 @@ struct SearchView: View {
     private var results: [SearchSuggestion] { model.presentation.results }
     private func execute(_ result: SearchSuggestion) {
         if result.kind == "tab" { choose(result.id) }
-        else if result.kind == "command" { dismiss(); browser.send(result.id) }
+        else if result.kind == "command" { if result.id != "command.archive" { dismiss() }; browser.send(result.id) }
+        else if result.kind == "archive" { browser.send("archive.restore", id: result.id) }
         else { submit(result.url) }
     }
     private func confirm() {
@@ -539,6 +542,7 @@ struct SearchView: View {
                     Button { execute(result) } label: {
                         HStack(spacing: 12) {
                             if result.kind == "search" || result.kind == "command" { Image(systemName: result.kind == "search" ? "magnifyingglass" : "command").frame(width: 20) }
+                            else if result.kind == "archive" { SiteIcon(url: result.url, title: result.title, size: 20, allowsNetwork: false).padding(4).opacity(0.7) }
                             else { SiteIcon(url: result.url, title: result.title, size: 20, allowsNetwork: loadIcons && result.loadsIcon, networkDelay: 150_000_000).padding(4) }
                             VStack(alignment: .leading, spacing: 3) { Text(result.title).font(.system(size: 13, weight: .medium)); Text(result.detail).font(.system(size: 11)).foregroundStyle(.secondary) }.lineLimit(1)
                             Spacer()

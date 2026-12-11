@@ -62,7 +62,9 @@ class CancelDownloadTask final : public CefTask {
   CefRefPtr<CefDownloadItemCallback> callback_;
   IMPLEMENT_REFCOUNTING(CancelDownloadTask);
 };
-bool Visible(const std::string& id) { return id == selected || id == splitFirst || id == splitSecond; }
+std::string peekPage;
+NSRect peekFrame = NSZeroRect;
+bool Visible(const std::string& id) { return id == selected || id == splitFirst || id == splitSecond || (!peekPage.empty() && id == peekPage); }
 bool quitting = false, exiting = false;
 class Completion final : public CefCompletionCallback {
  public:
@@ -240,7 +242,7 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     page.view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
     if (quitting || page.closing) { browser->GetHost()->CloseBrowser(false); return; }
     DerivativeLayoutPages();
-    if (selected == id_) browser->GetHost()->SetFocus(true);
+    if (selected == id_ || peekPage == id_) browser->GetHost()->SetFocus(true);
     Publish(id_);
   }
   bool DoClose(CefRefPtr<CefBrowser> browser) override {
@@ -301,7 +303,8 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     // Alloy has no Chrome popup blocker: without this check any script could
     // open unlimited tabs or launch external apps without a click.
     if (!user_gesture) return true;
-    if (IsWebsite(url)) DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(), disposition == CEF_WOD_NEW_BACKGROUND_TAB);
+    if (IsWebsite(url)) DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(),
+        disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_WINDOW ? 2 : 0);
     else External(url);
     return true;
   }
@@ -366,6 +369,7 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     const int code = event.windows_key_code;
     if (event.type == KEYEVENT_RAWKEYDOWN && (flags & EVENTFLAG_COMMAND_DOWN) && (flags & EVENTFLAG_CONTROL_DOWN) && !(flags & (EVENTFLAG_ALT_DOWN | EVENTFLAG_SHIFT_DOWN)) && code == 'F') { DerivativeShortcut(1111); return true; }
     if (event.type == KEYEVENT_KEYUP && code == 17) { DerivativeShortcut(1110); return false; }
+    if (event.type == KEYEVENT_RAWKEYDOWN && code == 27 && !peekPage.empty() && id_ == peekPage && !(flags & (EVENTFLAG_COMMAND_DOWN | EVENTFLAG_CONTROL_DOWN | EVENTFLAG_ALT_DOWN | EVENTFLAG_SHIFT_DOWN))) { DerivativeShortcut(1300); return true; }
     if (event.type == KEYEVENT_RAWKEYDOWN && (flags & EVENTFLAG_CONTROL_DOWN) && !(flags & (EVENTFLAG_COMMAND_DOWN | EVENTFLAG_ALT_DOWN)) && code == 9) { DerivativeShortcut(flags & EVENTFLAG_SHIFT_DOWN ? 1101 : 1100); return true; }
     if (event.type == KEYEVENT_RAWKEYDOWN && (flags & EVENTFLAG_COMMAND_DOWN) && !(flags & EVENTFLAG_CONTROL_DOWN)) {
       if (!(flags & EVENTFLAG_ALT_DOWN)) {
@@ -613,7 +617,20 @@ extern "C" void DerivativeLayoutPages() {
       continue;
     }
     page.hiddenSince = 0;
-    if (page.view.superview != host) [host addSubview:page.view];
+    if (!peekPage.empty() && key == peekPage) {
+      // The peek card floats above everything else in the page area.
+      if (host.subviews.lastObject != page.view) [host addSubview:page.view positioned:NSWindowAbove relativeTo:nil];
+      page.view.wantsLayer = YES; page.view.layer.cornerRadius = 12; page.view.layer.masksToBounds = YES;
+      if (!NSEqualRects(page.view.frame, peekFrame)) page.view.frame = peekFrame;
+      page.view.autoresizingMask = NSViewNotSizable;
+      if (page.view.hidden) page.view.hidden = NO;
+      continue;
+    }
+    if (page.view.superview != host) {
+      // While a peek is open, keep regular pages underneath its scrim and card.
+      if (!peekPage.empty() && host.subviews.lastObject) [host addSubview:page.view positioned:NSWindowBelow relativeTo:host.subviews.lastObject];
+      else [host addSubview:page.view];
+    }
     NSRect frame = host.bounds;
     if (!splitFirst.empty() && !splitSecond.empty()) {
       const CGFloat left = (frame.size.width-6)*splitRatio;
@@ -625,6 +642,16 @@ extern "C" void DerivativeLayoutPages() {
     if (page.view.autoresizingMask != mask) page.view.autoresizingMask = mask;
     if (page.view.hidden) page.view.hidden = NO;
   }
+}
+extern "C" void DerivativeSetPeek(const char* id) {
+  peekPage = id; DerivativeLayoutPages();
+  auto found = pages.find(peekPage);
+  if (found != pages.end() && found->second.browser) found->second.browser->GetHost()->SetFocus(true);
+}
+extern "C" void DerivativeSetPeekFrame(double x, double y, double width, double height) {
+  peekFrame = NSMakeRect(x, y, width, height);
+  auto found = pages.find(peekPage);
+  if (found != pages.end() && found->second.view && !NSEqualRects(found->second.view.frame, peekFrame)) found->second.view.frame = peekFrame;
 }
 extern "C" void DerivativeSetSplit(const char* first, const char* second, double ratio) {
   splitFirst = first; splitSecond = second; splitRatio = std::max(0.2, std::min(0.8, ratio));

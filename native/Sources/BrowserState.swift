@@ -34,6 +34,15 @@ struct BrowserTab: Codable, Identifiable, Equatable {
     var error: String?
     enum CodingKeys: String, CodingKey { case id, spaceId, url, title, pinned, favoriteId, folderId, lastActive }
 }
+/// A Today tab that went unused long enough to be archived. Searchable and
+/// restorable from the Archive panel and ⌘T.
+struct ArchivedTab: Codable, Identifiable, Equatable {
+    var id: String
+    var spaceId: String
+    var url: String
+    var title: String
+    var archivedAt: Double
+}
 struct BrowserHistory: Codable, Equatable {
     var url: String
     var title: String
@@ -49,6 +58,8 @@ struct BrowserPreferences: Codable, Equatable {
     var restoreSession = true
     var searchEngine = "google"
     var tabSleepMinutes: Int? = nil
+    /// Hours a Today tab can go unused before it is archived; 0 turns archiving off.
+    var archiveAfterHours: Int? = nil
     var colorIntensity: String? = nil
     var sidebarWidth: CGFloat { CGFloat(customSidebarWidth ?? (sidebarSize == "compact" ? 252 : sidebarSize == "wide" ? 320 : 288)) }
 }
@@ -80,6 +91,11 @@ struct SavedBrowserState: Codable, Equatable {
     var activeSpaceId = "personal"
     var activeTabId: String?
     var preferences = BrowserPreferences()
+    // Restored only when "Pick up where you left off" is on.
+    var closedTabs: [BrowserTab]? = nil
+    var split: [String]? = nil
+    var splitRatio: Double? = nil
+    var archive: [ArchivedTab]? = nil
 
     /// Replace only the complete, unedited starter collection. Custom collections stay intact.
     @discardableResult mutating func updateLegacyDefaultFavorites() -> Bool {
@@ -142,6 +158,11 @@ struct SavedBrowserState: Codable, Equatable {
             activeTabId = tabs.filter { $0.spaceId == activeSpaceId }.max(by: { $0.lastActive < $1.lastActive })?.id
         }
         history = Array(history.filter { Self.webURL($0.url) != nil }.prefix(2000))
+        closedTabs = closedTabs.map { Array($0.filter { validID($0.id) && spaceIDs.contains($0.spaceId) && Self.webURL($0.url) != nil }.prefix(30)) }
+        if let pair = split, pair.count != 2 || !pair.allSatisfy({ id in tabs.contains { $0.id == id } }) { split = nil }
+        if let ratio = splitRatio, !ratio.isFinite || ratio < 0.2 || ratio > 0.8 { splitRatio = nil }
+        archive = archive.map { Array(unique($0.filter { validID($0.id) && spaceIDs.contains($0.spaceId) && Self.webURL($0.url) != nil }, id: { $0.id }).prefix(500)) }
+        if let hours = preferences.archiveAfterHours, ![0, 12, 24, 168].contains(hours) { preferences.archiveAfterHours = nil }
         if !["system", "light", "dark"].contains(preferences.theme) { preferences.theme = "system" }
         if !["fixed", "hover", "hidden"].contains(preferences.sidebarMode) { preferences.sidebarMode = "fixed" }
         if !["compact", "comfortable", "wide"].contains(preferences.sidebarSize) { preferences.sidebarSize = "comfortable" }
@@ -207,7 +228,7 @@ struct SavedBrowserState: Codable, Equatable {
                 if !FileManager.default.fileExists(atPath: backup.path) { try? FileManager.default.copyItem(at: file, to: backup) }
             }
             saved.sanitize()
-            if !saved.preferences.restoreSession { saved.tabs = []; saved.activeTabId = nil }
+            if !saved.preferences.restoreSession { saved.tabs = []; saved.activeTabId = nil; saved.closedTabs = nil; saved.split = nil }
             state = saved
         } else { state = SavedBrowserState(); state.sanitize() }
     }
@@ -298,6 +319,33 @@ struct SavedBrowserState: Codable, Equatable {
             state.activeTabId = nearby.max(by: { $0.lastActive < $1.lastActive })?.id
         }
         persist()
+    }
+    /// Move Today tabs unused for `hours` into the archive. Pinned tabs, folder
+    /// tabs, favorites, the active tab, and the given live tabs stay.
+    func archiveIdleTabs(olderThan hours: Int, now: Double = Date().timeIntervalSince1970, keep: Set<String> = []) -> [String] {
+        guard hours > 0 else { return [] }
+        let cutoff = now - Double(hours) * 3600
+        // Timestamps before 2017 are placeholders from old saves or fixtures, not real use.
+    let idle = state.tabs.filter { !$0.pinned && $0.folderId == nil && $0.favoriteId == nil && $0.id != state.activeTabId && !keep.contains($0.id) && $0.lastActive > 1_500_000_000 && $0.lastActive < cutoff }
+        guard !idle.isEmpty else { return [] }
+        var archive = state.archive ?? []
+        for tab in idle {
+            archive.removeAll { $0.url == tab.url && $0.spaceId == tab.spaceId }
+            archive.insert(ArchivedTab(id: UUID().uuidString, spaceId: tab.spaceId, url: tab.url, title: tab.title, archivedAt: now), at: 0)
+        }
+        state.archive = Array(archive.prefix(500))
+        let ids = Set(idle.map(\.id))
+        state.tabs.removeAll { ids.contains($0.id) }
+        persist()
+        return Array(ids)
+    }
+    /// Reopen an archived tab in its Space and drop it from the archive.
+    @discardableResult func restoreArchived(_ id: String) -> String? {
+        guard let item = state.archive?.first(where: { $0.id == id }) else { return nil }
+        state.archive?.removeAll { $0.id == id }
+        let tab = open(item.url, spaceId: item.spaceId)
+        if let tab, let index = state.tabs.firstIndex(where: { $0.id == tab }) { state.tabs[index].title = item.title }
+        return tab
     }
     func update(_ id: String, title: String, url: String, loading: Bool, back: Bool, forward: Bool) {
         guard let index = state.tabs.firstIndex(where: { $0.id == id }) else { return }

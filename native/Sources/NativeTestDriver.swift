@@ -187,6 +187,8 @@ import Foundation
                 "downloads": controller.model.downloads.map { ["id": $0.id, "path": $0.path, "name": $0.name, "status": $0.status] },
                 "pageFrames": controller.pageHost.subviews.filter { $0 !== controller.home && $0 !== controller.splitDivider && !$0.isHidden }.map { rect($0.frame) },
                 "state": state, "loadedPages": DerivativePageCount(), "sleepingIDs": Array(controller.model.sleepingIDs), "audibleIDs": Array(controller.model.audibleIDs), "mutedIDs": Array(controller.model.mutedIDs),
+                "peekOpen": controller.peekTab != nil, "peekID": controller.peekTab?.id ?? "", "peekURL": controller.model.peekURL, "peekTitle": controller.model.peekTitle,
+                "closedTabCount": controller.closedTabs.count,
                 "findOpen": controller.findBar != nil, "findStatus": controller.findBar?.statusText ?? "",
                 "searchSelectionLength": (controller.window.firstResponder as? NSTextView)?.selectedRange.length ?? -1,
                 "searchBounds": rect(controller.searchPanel?.frame ?? .zero), "searchOpen": controller.searchPanel != nil, "homeVisible": !controller.home.isHidden, "clearingTabs": controller.model.clearingTabs,

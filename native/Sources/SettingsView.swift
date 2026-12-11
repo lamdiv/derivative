@@ -147,12 +147,14 @@ struct SettingsView: View {
             group("Browsing") {
                 choice("Search engine", key: "searchEngine", value: model.store.state.preferences.searchEngine, options: [("google", "Google"), ("duckduckgo", "DuckDuckGo")])
                 Divider().opacity(0.2)
+                choice("Archive unused Today tabs after", key: "archiveAfterHours", value: String(model.store.state.preferences.archiveAfterHours ?? 12), options: [("12", "12 hours"), ("24", "1 day"), ("168", "1 week"), ("0", "Never")])
+                Divider().opacity(0.2)
                 choice("Sleep background tabs after", key: "tabSleepMinutes", value: String(model.store.state.preferences.tabSleepMinutes ?? 30), options: [("15", "15 min"), ("30", "30 min"), ("120", "2 hours"), ("0", "Never")])
                 Divider().opacity(0.2)
                 Toggle(isOn: Binding(get: { model.store.state.preferences.restoreSession }, set: { model.send("preferences", ["restoreSession": String($0)]) })) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Pick up where you left off").font(.system(size: 12, weight: .medium))
-                        Text("Restore your tabs when you return.").font(.system(size: 10)).foregroundStyle(.secondary)
+                        Text("Restore tabs, split views, and recently closed tabs when you return.").font(.system(size: 10)).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).controlSize(.small)
             }

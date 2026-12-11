@@ -82,8 +82,19 @@ import SwiftUI
                 guard let self else { return }
                 let seconds = env ?? Double(self.store.state.preferences.tabSleepMinutes ?? 30) * 60
                 if seconds > 0 { _ = DerivativeSleepIdlePages(seconds) }
+                self.archiveIdleTabs()
             }
         }
+    }
+    /// Archive Today tabs left unused past the chosen time (12 hours by default).
+    func archiveIdleTabs() {
+        let hours = store.state.preferences.archiveAfterHours ?? 12
+        let archived = store.archiveIdleTabs(olderThan: hours, keep: Set(model.splitIDs))
+        for id in archived { id.withCString { DerivativeClosePage($0) } }
+    }
+    func restoreArchived(_ id: String) {
+        guard store.restoreArchived(id) != nil else { return }
+        closeOverlay(focus: false); showActive()
     }
     func ensurePage(_ tab: BrowserTab) {
         if model.sleepingIDs.contains(tab.id) { model.sleepingIDs.remove(tab.id) }
@@ -196,6 +207,8 @@ import SwiftUI
             }
             if let value = values["searchEngine"], ["google", "duckduckgo"].contains(value) { store.state.preferences.searchEngine = value }
             if let value = values["restoreSession"] { store.state.preferences.restoreSession = value == "true" }
+            if let value = values["archiveAfterHours"].flatMap(Int.init), [0, 12, 24, 168].contains(value) { store.state.preferences.archiveAfterHours = value }
+            if let value = values["restoreSession"], value != "true" { store.state.closedTabs = nil; store.state.split = nil }
             if let value = values["colorIntensity"], ["soft", "vivid"].contains(value) { store.state.preferences.colorIntensity = value }
             if let value = values["tabSleepMinutes"].flatMap(Int.init), [0, 15, 30, 120].contains(value) { store.state.preferences.tabSleepMinutes = value }
             store.persist(); applyPreferences(); layout()
@@ -218,6 +231,20 @@ import SwiftUI
             if name == "download.open" { NSWorkspace.shared.open(url) } else { NSWorkspace.shared.activateFileViewerSelecting([url]) }
         case "copy": NSPasteboard.general.clearContents(); NSPasteboard.general.setString(id.isEmpty ? model.address : id, forType: .string)
         case "reopen": reopenTab()
+        case "archive.restore": restoreArchived(id)
+        case "archive.run": archiveIdleTabs()
+        case "peek.open": openPeek(values["url"] ?? "")
+        case "peek.keep": closePeek(keep: true)
+        case "peek.close": closePeek(keep: false)
+        case "command.newSpace":
+            let palette = SpacePalette.all.map(\.id).first { color in !store.state.spaces.contains { $0.color == color } } ?? "lavender"
+            store.createSpace(name: "Space \(store.state.spaces.count + 1)", color: palette, icon: "✳"); showActive()
+        case "command.darkMode": perform("preferences", ["theme": model.dark ? "light" : "dark"])
+        case "command.pin": pinActiveTab()
+        case "command.find": showFind()
+        case "command.reload": if let active = store.state.activeTabId { perform("tab.reload", ["id": active]) }
+        case "command.downloads": closeOverlay(focus: false); model.downloadsExpanded = true
+        case "command.archive": showSearch(edit: false, initialQuery: "archive ")
         default: break
         }
     }
@@ -435,7 +462,11 @@ import SwiftUI
 @_cdecl("DerivativeTabSlept") @MainActor func tabSlept(_ id: UnsafePointer<CChar>) {
     currentController?.model.sleepingIDs.insert(String(cString: id))
 }
-@_cdecl("DerivativePageFocused") @MainActor func pageFocused(_ id: UnsafePointer<CChar>) { currentController?.selectTab(String(cString: id)) }
+@_cdecl("DerivativePageFocused") @MainActor func pageFocused(_ id: UnsafePointer<CChar>) {
+    let id = String(cString: id)
+    if id.hasPrefix("peek-") { return }  // The peek card takes focus without becoming the selected tab.
+    currentController?.selectTab(id)
+}
 
 @MainActor final class SplitDivider: NSView {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }

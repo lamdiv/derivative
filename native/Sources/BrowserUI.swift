@@ -56,6 +56,10 @@ import QuartzCore
     var errorPanels: [String: NSView] = [:]
     var overlayKind = ""
     var closedTabs: [BrowserTab] = []
+    var peekTab: BrowserTab?
+    var peekScrim: PeekScrim?
+    var peekBar: NSHostingView<PeekBar>?
+    var pendingPeekURLs: [String] = []
     var clearTabQueue: [String] = []
     var clearingTabID: String?
     var clearingSpaceID: String?
@@ -181,7 +185,19 @@ import QuartzCore
     func bootstrap(_ startup: String) {
         ready = true
         BrowserUpdater.shared.start()
+        if store.state.preferences.restoreSession {
+            closedTabs = store.state.closedTabs ?? []
+            if let pair = store.state.split, pair.count == 2, pair.contains(store.state.activeTabId ?? "") {
+                model.splitIDs = pair; splitRatio = store.state.splitRatio ?? 0.5
+            }
+        }
         startTabSleep()
+        archiveIdleTabs()
+        if let last = pendingPeekURLs.last {
+            for url in pendingPeekURLs.dropLast() { store.open(url, select: false) }
+            pendingPeekURLs = []
+            DispatchQueue.main.async { [weak self] in self?.openPeek(last) }
+        }
         if !startup.isEmpty { store.open(startup) }
         showActive()
         if let path = ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] {
@@ -230,6 +246,7 @@ import QuartzCore
             splitDivider.frame = NSRect(x: (pageHost.bounds.width-6)*splitRatio, y: 0, width: 6, height: pageHost.bounds.height)
             if pageHost.subviews.last !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
         }
+        layoutPeek()
         if ready { DerivativeLayoutPages(); layoutErrors() }
         layoutFindBar()
         alignWindowButtons()
@@ -259,10 +276,14 @@ import QuartzCore
     }
     func showActive(preserveSearch: Bool = false) {
         guard ready else { return }
+        if peekTab != nil { closePeek(keep: false) }
         dismissZoomIndicator()
         model.siteControlsOpen = false
         if !preserveSearch || store.active == nil { closeOverlay(focus: false) }
         if model.splitIDs.count == 2 && (!model.splitIDs.contains(store.state.activeTabId ?? "") || model.splitIDs.contains(where: { id in !store.currentTabs.contains { $0.id == id } })) { model.splitIDs = [] }
+        let savedSplit: [String]? = model.splitIDs.count == 2 ? model.splitIDs : nil
+        if store.state.split != savedSplit { store.state.split = savedSplit }
+        if savedSplit != nil, store.state.splitRatio != splitRatio { store.state.splitRatio = splitRatio }
         if findBar != nil, findTabID != store.state.activeTabId { hideFind(focusPage: false) }
         findTabID = store.state.activeTabId
         let pair = model.splitIDs
@@ -293,8 +314,12 @@ import QuartzCore
     }
     func closeTab(_ id: String) { id.withCString { DerivativeClosePage($0) } }
     func tabClosed(_ id: String) {
+        if id.hasPrefix("peek-") { if id == peekTab?.id { closePeek(keep: false) }; return }
         if let placement = pendingMoves.removeValue(forKey: id) { placeTab(id, values: placement, afterClose: true); finishClearingTab(id); return }
-        if let tab = store.state.tabs.first(where: { $0.id == id }) { closedTabs.insert(tab, at: 0); closedTabs = Array(closedTabs.prefix(30)) }
+        if let tab = store.state.tabs.first(where: { $0.id == id }) {
+            closedTabs.insert(tab, at: 0); closedTabs = Array(closedTabs.prefix(30))
+            if store.state.preferences.restoreSession { store.state.closedTabs = closedTabs }
+        }
         store.remove(id); showActive(preserveSearch: searchPanel != nil)
         finishClearingTab(id)
     }
@@ -453,6 +478,7 @@ import QuartzCore
         else { url.absoluteString.withCString { DerivativeNavigate($0) }; DerivativeFocusPage() }
     }
     func update(_ id: String, title: String, url: String, loading: Bool, back: Bool, forward: Bool) {
+        if id == peekTab?.id { if model.peekTitle != title { model.peekTitle = title }; if model.peekURL != url { model.peekURL = url }; return }
         store.update(id, title: title, url: url, loading: loading, back: back, forward: forward)
         if loading, let index = store.state.tabs.firstIndex(where: { $0.id == id }), store.state.tabs[index].error != nil { store.state.tabs[index].error = nil; layoutErrors() }
         if id == store.state.activeTabId {
@@ -532,9 +558,14 @@ import QuartzCore
 @_cdecl("DerivativeTabClosed") @MainActor func tabClosed(_ id: UnsafePointer<CChar>) { currentController?.tabClosed(String(cString: id)) }
 @_cdecl("DerivativeFinishQuit") @MainActor func finishQuit() { currentController?.finishQuit() }
 @_cdecl("DerivativeCancelQuit") @MainActor func cancelQuit() { currentController?.showActive() }
-@_cdecl("DerivativeOpenPopup") @MainActor func openPopup(_ opener: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>, _ background: Bool) {
-    guard let controller = currentController, let tab = controller.store.state.tabs.first(where: { $0.id == String(cString: opener) }) else { return }
-    if background {
+@_cdecl("DerivativeOpenPopup") @MainActor func openPopup(_ opener: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>, _ mode: Int32) {
+    guard let controller = currentController else { return }
+    let openerID = String(cString: opener)
+    // A link opened from inside a peek replaces the peek's page with a new tab in the Space.
+    if openerID == controller.peekTab?.id { controller.closePeek(keep: false); controller.store.open(String(cString: url)); controller.showActive(); return }
+    guard let tab = controller.store.state.tabs.first(where: { $0.id == openerID }) else { return }
+    if mode == 2 { controller.openPeek(String(cString: url)); return }
+    if mode == 1 {
         // ⌘-click: keep the reader on the current page; the new tab loads when selected.
         controller.store.open(String(cString: url), spaceId: tab.spaceId, select: false)
     } else {
@@ -574,6 +605,7 @@ import QuartzCore
     case 70: controller.showFind()
     case 71: controller.findBar?.findNext()
     case 1107: controller.findBar?.findPrevious()
+    case 1300: controller.closePeek(keep: false)
     case 1001...1009:
         let index = Int(key)-1001
         if controller.store.state.spaces.indices.contains(index) { controller.selectSpace(controller.store.state.spaces[index].id) }
