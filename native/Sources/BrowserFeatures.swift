@@ -86,6 +86,27 @@ import SwiftUI
             }
         }
     }
+    /// Switch to the Private Space, creating it on first use, and open a new tab there.
+    @objc func openPrivate() {
+        if !store.state.spaces.contains(where: { $0.id == privateSpaceID }) {
+            store.state.spaces.append(BrowserSpace(id: privateSpaceID, name: "Private", icon: "eyeglasses", color: "midnight"))
+        }
+        selectSpace(privateSpaceID)
+        newSearch()
+    }
+    /// End private browsing: close its tabs, drop the Space, and forget the in-memory profile.
+    func closePrivate() {
+        let ids = store.state.tabs.filter { $0.spaceId == privateSpaceID }.map(\.id)
+        closedTabs.removeAll { $0.spaceId == privateSpaceID }
+        if model.splitIDs.contains(where: ids.contains) { model.splitIDs = [] }
+        let fallback = store.state.spaces.first { $0.id != privateSpaceID }?.id ?? "personal"
+        if store.state.activeSpaceId == privateSpaceID { selectSpace(fallback) }
+        store.state.tabs.removeAll { $0.spaceId == privateSpaceID }
+        store.state.spaces.removeAll { $0.id == privateSpaceID }
+        for id in ids { id.withCString { DerivativeClosePage($0) } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { DerivativeDiscardPrivateContext() }
+        showActive()
+    }
     /// Archive Today tabs left unused past the chosen time (12 hours by default).
     func archiveIdleTabs() {
         let hours = store.state.preferences.archiveAfterHours ?? 12
@@ -232,6 +253,8 @@ import SwiftUI
         case "copy": NSPasteboard.general.clearContents(); NSPasteboard.general.setString(id.isEmpty ? model.address : id, forType: .string)
         case "reopen": reopenTab()
         case "archive.restore": restoreArchived(id)
+        case "private.open": openPrivate()
+        case "private.close": closePrivate()
         case "archive.run": archiveIdleTabs()
         case "peek.open": openPeek(values["url"] ?? "")
         case "peek.keep": closePeek(keep: true)
@@ -415,7 +438,7 @@ import SwiftUI
             switch event.keyCode { case 126: stepTab(-1); case 125: stepTab(1); case 123: stepSpace(-1); case 124: stepSpace(1); default: return false }; return true
         }
         if flags.contains(.shift) {
-            switch key { case "t": reopenTab(); case "c": perform("copy"); case "r": DerivativeHardReload(); case "{", "[": stepTab(-1); case "}", "]": stepTab(1); default: return false }; return true
+            switch key { case "t": reopenTab(); case "n": openPrivate(); case "c": perform("copy"); case "r": DerivativeHardReload(); case "{", "[": stepTab(-1); case "}", "]": stepTab(1); default: return false }; return true
         }
         switch key {
         case "t": newSearch()

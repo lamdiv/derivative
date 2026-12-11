@@ -314,13 +314,16 @@ import QuartzCore
             swipeTransition += 1; swipeCapture = nil; swipe = SpaceSwipe(); swipeReset?.cancel()
             model.swipeOutgoing = nil; model.swipeOffset = 0; model.swipeEdge = nil
         }
+        let leavingEmptyPrivate = id != privateSpaceID && store.isPrivate && !store.state.tabs.contains { $0.spaceId == privateSpaceID }
         store.selectSpace(id); applyPreferences(); homeSearch.query = ""; homeSearch.selected = 0; showActive()
+        // An empty Private Space disappears when you leave it.
+        if leavingEmptyPrivate { store.state.spaces.removeAll { $0.id == privateSpaceID }; DerivativeDiscardPrivateContext() }
     }
     func closeTab(_ id: String) { id.withCString { DerivativeClosePage($0) } }
     func tabClosed(_ id: String) {
         if id.hasPrefix("peek-") { if id == peekTab?.id { closePeek(keep: false) }; return }
         if let placement = pendingMoves.removeValue(forKey: id) { placeTab(id, values: placement, afterClose: true); finishClearingTab(id); return }
-        if let tab = store.state.tabs.first(where: { $0.id == id }) {
+        if let tab = store.state.tabs.first(where: { $0.id == id }), tab.spaceId != privateSpaceID {
             closedTabs.insert(tab, at: 0); closedTabs = Array(closedTabs.prefix(30))
             if store.state.preferences.restoreSession { store.state.closedTabs = closedTabs }
         }
@@ -546,6 +549,7 @@ import QuartzCore
         let fullscreen = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullscreen.target = window; fullscreen.keyEquivalentModifierMask = [.control, .command]
         menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.addItem(fullscreen)
+        let privateItem = NSMenuItem(title: "New Private Tab", action: #selector(openPrivate), keyEquivalent: "n"); privateItem.target = self; privateItem.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.addItem(privateItem)
         let reopen = NSMenuItem(title: "Reopen Closed Tab", action: #selector(reopenTab), keyEquivalent: "t"); reopen.target = self; reopen.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.addItem(reopen)
         NSApp.mainMenu = menu
     }
@@ -583,6 +587,7 @@ import QuartzCore
     case 1100: controller.recent(1)
     case 1101: controller.recent(-1)
     case 1102: controller.reopenTab()
+    case 1108: controller.openPrivate()
     case 1103: controller.perform("copy")
     case 1104: DerivativeHardReload()
     case 1105: controller.stepTab(-1)

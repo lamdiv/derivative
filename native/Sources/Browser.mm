@@ -92,6 +92,8 @@ CefRefPtr<CefRequestContext> Context(const std::string& profile) {
   if (profile.empty() || profile.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") != std::string::npos) return nullptr;
   if (contexts.count(profile)) return contexts.at(profile);
   CefRequestContextSettings settings;
+  // Private browsing: an empty cache path keeps cookies, storage, and cache in memory only.
+  if (profile == "private") return contexts[profile] = CefRequestContext::CreateContext(settings, nullptr);
   NSString* root = NSProcessInfo.processInfo.environment[@"DERIVATIVE_NATIVE_USER_DATA"];
   if (!root) root = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Derivative Native Prototype"];
   char canonical[PATH_MAX]; if (realpath(root.fileSystemRepresentation, canonical)) root = [NSString stringWithUTF8String:canonical];
@@ -378,7 +380,7 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
       }
       if ((flags & EVENTFLAG_ALT_DOWN) && !(flags & EVENTFLAG_SHIFT_DOWN) && code >= 37 && code <= 40) { DerivativeShortcut(1200+code-37); return true; }
       if ((flags & EVENTFLAG_SHIFT_DOWN) && !(flags & EVENTFLAG_ALT_DOWN)) {
-        int action = code == 'T' ? 1102 : code == 'C' ? 1103 : code == 'R' ? 1104 : code == 219 ? 1105 : code == 221 ? 1106 : code == 'G' ? 1107 : 0;
+        int action = code == 'N' ? 1108 : code == 'T' ? 1102 : code == 'C' ? 1103 : code == 'R' ? 1104 : code == 219 ? 1105 : code == 221 ? 1106 : code == 'G' ? 1107 : 0;
         if (action) { DerivativeShortcut(action); return true; }
       }
     }
@@ -642,6 +644,11 @@ extern "C" void DerivativeLayoutPages() {
     if (page.view.autoresizingMask != mask) page.view.autoresizingMask = mask;
     if (page.view.hidden) page.view.hidden = NO;
   }
+}
+// Forget the in-memory private profile once its last tab has closed.
+extern "C" void DerivativeDiscardPrivateContext() {
+  for (auto& [key, page] : pages) if (page.browser && page.browser->GetHost()->GetRequestContext() == contexts["private"]) return;
+  contexts.erase("private");
 }
 extern "C" void DerivativeSetPeek(const char* id) {
   peekPage = id; DerivativeLayoutPages();

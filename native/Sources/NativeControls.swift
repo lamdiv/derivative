@@ -169,8 +169,21 @@ struct SidebarView: View {
                             SpaceGlyph(icon: model.store.space.icon).foregroundStyle(model.accent)
                             Text(model.store.space.name).font(.system(size: 13, weight: .semibold))
                             Spacer()
-                            Menu { Button("New folder") { model.send("folder.create") }; Button("Archived tabs…") { model.send("command.archive") }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
+                            Menu { if model.store.isPrivate { Button("End private browsing") { model.send("private.close") } }; Button("New folder") { model.send("folder.create") }; Button("Archived tabs…") { model.send("command.archive") }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
                         }.padding(.vertical, 6)
+                        if model.store.isPrivate {
+                            HStack(spacing: 8) {
+                                Image(systemName: "eyeglasses").font(.system(size: 12, weight: .semibold))
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text("Private browsing").font(.system(size: 11, weight: .semibold))
+                                    Text("No history, cookies, or logins are kept.").font(.system(size: 10)).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 4)
+                                Button("End") { model.send("private.close") }.font(.system(size: 10, weight: .semibold))
+                                    .padding(.horizontal, 8).padding(.vertical, 4).background(model.wash, in: Capsule())
+                                    .accessibilityLabel("End private browsing")
+                            }.padding(10).background(model.accent.opacity(model.dark ? 0.16 : 0.12), in: RoundedRectangle(cornerRadius: 10))
+                        }
                         if !pinnedEmpty {
                             VStack(alignment: .leading, spacing: 5) {
                                 groupLabel("Pinned", pinned: true)

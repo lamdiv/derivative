@@ -1,7 +1,7 @@
 // Auto-archive, restore after restart, ⌘T commands, and the peek card, on an isolated profile.
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdtemp, mkdir, rm, realpath, writeFile, readFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, realpath, writeFile, readFile, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import assert from 'node:assert/strict';
@@ -81,6 +81,20 @@ try{
   const middle=tabs.filter(t=>t.id!==last.id&&t.id!==first.id);
   assert.ok(middle.length&&middle.every(t=>y(t.id)<group.bounds.y),'split group stays at its tab\'s place (bottom), not the top');
   await command(driver,'split.close');}
+  // Private browsing: an in-memory Space whose tabs never reach history or disk.
+  {await command(driver,'private.open');
+  await waitFor(async()=>(await snapshot()).state.activeSpaceId==='private','private Space did not open');
+  await command(driver,'submit',{input:address+'/secret',newTab:true});
+  await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.spaceId==='private'&&t.title==='Page /secret'),'private tab did not load');
+  await command(driver,'flush').catch(()=>{});await new Promise(r=>setTimeout(r,600));
+  let s=await snapshot();assert.ok(!s.state.history.some(h=>h.url===address+'/secret'),'private visits must not reach history');
+  const disk=await readFile(join(profile,'native-state.json'),'utf8');
+  assert.ok(!disk.includes('/secret')&&!disk.includes('"private"'),'private tabs must not be written to disk');
+  assert.ok(!(await readdir(profile)).includes('Space-private'),'the private profile must stay in memory');
+  s=await snapshot('secret');assert.ok(s.suggestions.some(r=>r.kind==='tab'),'private tab is searchable inside the Private Space');
+  await command(driver,'private.close');
+  await waitFor(async()=>{const s=await snapshot();return s.state.activeSpaceId!=='private'&&!s.state.spaces.some(x=>x.id==='private')&&!s.state.tabs.some(t=>t.spaceId==='private');},'ending private browsing did not clean up');
+  s=await snapshot('secret');assert.ok(!s.suggestions.some(r=>r.url===address+'/secret'&&r.kind!=='search'),'nothing private remains in search');}
   // Restore across a restart: close a tab, split two tabs, quit and relaunch.
   const kept=(await snapshot()).state.tabs;const a=kept.find(t=>t.url===address+'/fresh'),b=kept.find(t=>t.url===address+'/other');
   await command(driver,'selectTab',{id:a.id});await command(driver,'split.open',{id:b.id});

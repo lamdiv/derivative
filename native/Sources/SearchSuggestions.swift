@@ -7,6 +7,7 @@ struct SearchSuggestion: Identifiable {
 /// Actions ⌘T can run. Matched by title or by any alias.
 let browserCommands: [(id: String, title: String, aliases: [String])] = [
     ("command.newSpace", "New Space", ["create space", "add space"]),
+    ("private.open", "New private tab", ["private", "incognito"]),
     ("command.darkMode", "Toggle dark mode", ["dark", "light", "theme", "appearance"]),
     ("copy", "Copy URL", ["copy link", "share"]),
     ("reopen", "Reopen closed tab", ["undo close", "restore tab"]),

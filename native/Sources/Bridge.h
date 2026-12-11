@@ -48,6 +48,7 @@ void DerivativeCloseDevTools(void);
 // mode: 0 foreground tab, 1 background tab (⌘-click), 2 peek (⇧-click).
 void DerivativeOpenPopup(const char* opener, const char* url, int mode);
 void DerivativeSetPeek(const char* id);
+void DerivativeDiscardPrivateContext(void);
 void DerivativeSetPeekFrame(double x, double y, double width, double height);
 void DerivativeShowError(const char* message);
 void DerivativeTabError(const char* id, const char* message);

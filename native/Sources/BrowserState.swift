@@ -206,8 +206,31 @@ struct SavedBrowserState: Codable, Equatable {
     }
 }
 
+/// The Private Space exists only while the app runs. Its tabs use an
+/// in-memory browser profile and never reach history, archive, or disk.
+let privateSpaceID = "private"
+extension SavedBrowserState {
+    /// What gets written to disk: everything except private browsing.
+    var savable: SavedBrowserState {
+        guard spaces.contains(where: { $0.id == privateSpaceID }) || tabs.contains(where: { $0.spaceId == privateSpaceID }) else { return self }
+        var copy = self
+        copy.spaces.removeAll { $0.id == privateSpaceID }
+        copy.tabs.removeAll { $0.spaceId == privateSpaceID }
+        copy.folders.removeAll { $0.spaceId == privateSpaceID }
+        copy.favorites.removeAll { $0.spaceId == privateSpaceID }
+        copy.closedTabs = closedTabs?.filter { $0.spaceId != privateSpaceID }
+        copy.archive = archive?.filter { $0.spaceId != privateSpaceID }
+        if let pair = split, pair.contains(where: { id in !copy.tabs.contains { $0.id == id } }) { copy.split = nil }
+        if activeSpaceId == privateSpaceID {
+            copy.activeSpaceId = copy.spaces.first?.id ?? "personal"
+            copy.activeTabId = copy.tabs.filter { $0.spaceId == copy.activeSpaceId }.max(by: { $0.lastActive < $1.lastActive })?.id
+        }
+        return copy
+    }
+}
 @MainActor final class BrowserStore: ObservableObject {
     @Published var state: SavedBrowserState
+    var isPrivate: Bool { state.activeSpaceId == privateSpaceID }
     let file: URL
     private let writes = DispatchQueue(label: "app.derivative.native.metadata")
     private var pending: DispatchWorkItem?
@@ -234,7 +257,7 @@ struct SavedBrowserState: Codable, Equatable {
     }
     func persist() {
         pending?.cancel()
-        let snapshot = state
+        let snapshot = state.savable
         let file = file
         let work = DispatchWorkItem {
             do {
@@ -248,7 +271,7 @@ struct SavedBrowserState: Codable, Equatable {
     }
     func flush() {
         pending?.cancel()
-        let snapshot = state; let file = file
+        let snapshot = state.savable; let file = file
         writes.sync {
             do { try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true); try JSONEncoder().encode(snapshot).write(to: file, options: .atomic) }
             catch { NSLog("Derivative metadata: %@", error.localizedDescription) }
@@ -257,7 +280,7 @@ struct SavedBrowserState: Codable, Equatable {
     func clearHistory() throws {
         pending?.cancel()
         state.history = []
-        let snapshot = state; let file = file
+        let snapshot = state.savable; let file = file
         // Serialize behind any in-flight write so an older snapshot cannot
         // restore history after this operation has completed.
         try writes.sync {
@@ -326,7 +349,7 @@ struct SavedBrowserState: Codable, Equatable {
         guard hours > 0 else { return [] }
         let cutoff = now - Double(hours) * 3600
         // Timestamps before 2017 are placeholders from old saves or fixtures, not real use.
-    let idle = state.tabs.filter { !$0.pinned && $0.folderId == nil && $0.favoriteId == nil && $0.id != state.activeTabId && !keep.contains($0.id) && $0.lastActive > 1_500_000_000 && $0.lastActive < cutoff }
+    let idle = state.tabs.filter { $0.spaceId != privateSpaceID && !$0.pinned && $0.folderId == nil && $0.favoriteId == nil && $0.id != state.activeTabId && !keep.contains($0.id) && $0.lastActive > 1_500_000_000 && $0.lastActive < cutoff }
         guard !idle.isEmpty else { return [] }
         var archive = state.archive ?? []
         for tab in idle {
@@ -358,7 +381,7 @@ struct SavedBrowserState: Codable, Equatable {
             state.tabs[index].canBack = back; state.tabs[index].canForward = forward
             state.tabs[index].url = nextURL
         }
-        if !loading && validURL {
+        if !loading && validURL && state.tabs[index].spaceId != privateSpaceID {
             let alreadyLatest = state.history.first?.url == url && state.history.first?.title == title
             if !alreadyLatest {
                 state.history.removeAll { $0.url == url }
