@@ -538,6 +538,8 @@ import QuartzCore
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { restoreWindowControl(); return true }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+    @objc func separateSplit() { perform("split.close", [:]) }
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action == #selector(separateSplit) ? model.splitIDs.count == 2 : true }
     private func installMenu() {
         let menu = NSMenu()
         func section(_ title: String, _ items: [(String, Selector, String)]) {
@@ -561,6 +563,8 @@ import QuartzCore
         let fullscreen = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullscreen.target = window; fullscreen.keyEquivalentModifierMask = [.control, .command]
         menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.addItem(fullscreen)
+        let unsplit = NSMenuItem(title: "Separate Split View", action: #selector(separateSplit), keyEquivalent: ""); unsplit.target = self
+        menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.insertItem(unsplit, at: 2)
         let privateItem = NSMenuItem(title: "New Private Tab", action: #selector(openPrivate), keyEquivalent: "n"); privateItem.target = self; privateItem.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(privateItem, at: 1)
         let reopen = NSMenuItem(title: "Reopen Closed Tab", action: #selector(reopenTab), keyEquivalent: "t"); reopen.target = self; reopen.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(reopen, at: 2)
         menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(.separator(), at: 3)

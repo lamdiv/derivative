@@ -23,6 +23,7 @@ struct SidebarRow: Identifiable { var id: String; var tab: BrowserTab? }
 struct NativeSplitGroup: View {
     @ObservedObject var model: BrowserModel
     @SidebarRowState<String?> private var hoveredID = nil
+    @State private var groupHovered = false
     var body: some View {
         HStack(spacing: 2) {
             ForEach(model.splitIDs, id: \.self) { id in
@@ -35,7 +36,16 @@ struct NativeSplitGroup: View {
                         .onHover { inside in if inside { hoveredID = id } else if hoveredID == id { hoveredID = nil } }
                 }
             }
+            if hoveredID != nil || groupHovered {
+                // A visible way out of split view, like Arc's hover button.
+                Button { model.send("split.close") } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                        .frame(width: 22, height: 22).background(model.wash, in: Circle()).contentShape(Circle())
+                }.buttonStyle(.plain).padding(.trailing, 5).help("Separate split view")
+                    .accessibilityLabel("Separate split view").transition(.opacity)
+            }
         }.sidebarItemGlass(model, radius: 10)
+            .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { groupHovered = inside } }
             .contextMenu {
                 Button("Separate tabs") { model.send("split.close") }
                 ForEach(model.splitIDs, id: \.self) { id in if let tab = model.store.state.tabs.first(where: { $0.id == id }) { Button("Close \(tab.title)") { model.closeTab(id) } } }
