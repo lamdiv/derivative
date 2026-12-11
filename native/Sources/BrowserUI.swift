@@ -79,6 +79,8 @@ import QuartzCore
     var nativeFullscreen = false
     var fullscreenTransitioning = false
     var appearanceObservation: NSKeyValueObservation?
+    let splitDrop = SplitDropOverlay(frame: .zero)
+    var splitDropObservation: AnyCancellable?
     var findBar: FindBar?
     var findTabID: String?
     var sleepTimer: Timer?
@@ -152,6 +154,7 @@ import QuartzCore
         applyPreferences()
         appearanceObservation = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in DispatchQueue.main.async { self?.applyPreferences() } }
         installMenu(); NSApp.delegate = self
+        observeSplitDrops()
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDown, .leftMouseUp, .scrollWheel, .keyDown, .flagsChanged]) { [weak self] event in
             var consumed = false
             MainActor.assumeIsolated {
@@ -247,6 +250,7 @@ import QuartzCore
             if pageHost.subviews.last !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
         }
         layoutPeek()
+        if splitDrop.superview != nil { splitDrop.frame = pageHost.frame }
         if ready { DerivativeLayoutPages(); layoutErrors() }
         layoutFindBar()
         alignWindowButtons()
