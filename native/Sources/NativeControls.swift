@@ -36,6 +36,31 @@ struct BrowserDownload: Identifiable {
     @Published var dropTarget: String?
     @Published var downloads: [BrowserDownload] = []
     @Published var downloadsExpanded = false
+    /// The latest download, shown as a small card above the sidebar footer.
+    @Published var downloadToast: BrowserDownload?
+    var downloadToastWork: DispatchWorkItem?
+    var downloadsHoverWork: DispatchWorkItem?
+    var downloadsHovering = false
+    /// Hover opens the downloads panel after a short pause; leaving both the
+    /// button and the panel closes it. A click still toggles it.
+    func hoverDownloads(_ inside: Bool) {
+        downloadsHovering = inside
+        downloadsHoverWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            if self.downloadsHovering != self.downloadsExpanded { self.downloadsExpanded = self.downloadsHovering }
+        }
+        downloadsHoverWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? 0.25 : 0.4), execute: work)
+    }
+    func showDownloadToast(_ item: BrowserDownload) {
+        downloadToastWork?.cancel()
+        withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { downloadToast = item }
+        guard item.status != "progressing" && item.status != "choosing" else { return }
+        let work = DispatchWorkItem { [weak self] in withAnimation(.easeOut(duration: 0.2)) { self?.downloadToast = nil } }
+        downloadToastWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
+    }
     @Published var siteControlsOpen = false
     @Published var pageZoom = 100
     @Published var zoomIndicatorVisible = false
@@ -194,6 +219,10 @@ struct SidebarView: View {
                     }
                 }
             if !model.error.isEmpty { Text(model.error).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(3) }
+            if let toast = model.downloadToast, !model.downloadsExpanded {
+                DownloadToast(model: model, item: toast)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
             footer
         }
         .buttonStyle(.plain).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 14)

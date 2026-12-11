@@ -414,7 +414,12 @@ import SwiftUI
     let suggested = String(cString: name)
     let fallback = fullPath.isEmpty ? (controller.model.downloads.first { $0.id == identifier }?.name ?? "Download") : URL(fileURLWithPath: fullPath).lastPathComponent
     let item = BrowserDownload(id: identifier, name: suggested.isEmpty ? fallback : suggested, path: fullPath, status: String(cString: status), received: received, total: total)
+    let previous = controller.model.downloads.first(where: { $0.id == item.id })?.status
     if let index = controller.model.downloads.firstIndex(where: { $0.id == item.id }) { controller.model.downloads[index] = item } else { controller.model.downloads.insert(item, at: 0) }
+    // Pop the bulletin when a download starts and when it finishes, unless the panel is open.
+    if previous != item.status, ["progressing", "completed", "interrupted"].contains(item.status), !controller.model.downloadsExpanded {
+        controller.model.showDownloadToast(item)
+    }
 }
 @_cdecl("DerivativeCancelTabClose") @MainActor func cancelTabClose(_ id: UnsafePointer<CChar>) {
     let value = String(cString: id)
