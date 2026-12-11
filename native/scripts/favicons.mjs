@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 
 await mkdir('native/build', { recursive: true });
 execFileSync('xcrun', ['swiftc', '-swift-version', '5', '-O', '-module-cache-path', 'native/.cache/swift-modules', 'native/Sources/FaviconLoader.swift', 'native/Tests/FaviconTests.swift', '-o', 'native/build/favicon-tests'], { stdio: 'inherit' });
-const image = await readFile('assets/icon.png');
+// A small real PNG: the 2048px app icon is larger than the 1 MB favicon limit.
+const image = await readFile('native/Tests/Media/favicon-64.png');
 const hits = new Map();
 const server = createServer((req, res) => {
   hits.set(req.url, (hits.get(req.url) ?? 0) + 1);
