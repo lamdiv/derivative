@@ -184,7 +184,8 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
   bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString& origin, uint32_t permissions, CefRefPtr<CefMediaAccessCallback> callback) override {
     const uint32_t supported = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
-    if (!IsWebsite(origin) || (permissions & ~supported) || host.window.attachedSheet) { callback->Cancel(); return true; }
+    // Hidden tabs can't ask: the prompt would appear over a different site.
+    if (!IsWebsite(origin) || (permissions & ~supported) || host.window.attachedSheet || !Visible(id_)) { callback->Cancel(); return true; }
     NSAlert* alert = [[NSAlert alloc] init]; alert.messageText = @"Website permission";
     alert.informativeText = [NSString stringWithFormat:@"%s wants to use your %@.", origin.ToString().c_str(), (permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) ? ((permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) ? @"camera and microphone" : @"camera") : @"microphone"];
     [alert addButtonWithTitle:@"Don't Allow"]; [alert addButtonWithTitle:@"Allow Once"];
@@ -193,7 +194,10 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   }
   bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString& origin, uint32_t permissions, CefRefPtr<CefPermissionPromptCallback> callback) override {
     const uint32_t supported = CEF_PERMISSION_TYPE_GEOLOCATION | CEF_PERMISSION_TYPE_NOTIFICATIONS | CEF_PERMISSION_TYPE_CLIPBOARD;
-    if (!IsWebsite(origin) || (permissions & ~supported) || host.window.attachedSheet) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
+    if (!IsWebsite(origin) || (permissions & ~supported)) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
+    // Hidden tabs can't ask (the prompt would appear over another site), and
+    // only one sheet shows at a time. Dismiss so the site can ask again later.
+    if (host.window.attachedSheet || !Visible(id_)) { callback->Continue(CEF_PERMISSION_RESULT_DISMISS); return true; }
     NSMutableArray<NSString*>* capabilities = [NSMutableArray array];
     if (permissions & CEF_PERMISSION_TYPE_GEOLOCATION) [capabilities addObject:@"your location"];
     if (permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) [capabilities addObject:@"notifications"];
