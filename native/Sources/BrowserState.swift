@@ -49,6 +49,7 @@ struct BrowserPreferences: Codable, Equatable {
     var restoreSession = true
     var searchEngine = "google"
     var tabSleepMinutes: Int? = nil
+    var colorIntensity: String? = nil
     var sidebarWidth: CGFloat { CGFloat(customSidebarWidth ?? (sidebarSize == "compact" ? 252 : sidebarSize == "wide" ? 320 : 288)) }
 }
 enum PageZoom {

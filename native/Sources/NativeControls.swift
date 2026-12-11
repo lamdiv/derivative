@@ -62,8 +62,9 @@ struct BrowserDownload: Identifiable {
     var canForward: Bool { store.active?.canForward ?? false }
     var ink: Color { dark ? Color(red: 0.94, green: 0.94, blue: 0.96) : Color(red: 0.18, green: 0.19, blue: 0.22) }
     var palette: SpacePalette { .named(store.space.color) }
-    var surface: Color { palette.surface(dark: dark) }
-    var sidebarSurface: Color { palette.sidebar(dark: dark) }
+    var vivid: Bool { store.state.preferences.colorIntensity == "vivid" }
+    var surface: Color { palette.surface(dark: dark, vivid: vivid) }
+    var sidebarSurface: Color { palette.sidebar(dark: dark, vivid: vivid) }
     var wash: Color { dark ? .white.opacity(0.065) : .black.opacity(0.035) }
     var accent: Color { palette.accent }
     init(store: BrowserStore) {

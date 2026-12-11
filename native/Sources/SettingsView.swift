@@ -92,7 +92,7 @@ struct SettingsView: View {
                     ForEach(SpacePalette.all) { palette in
                         Button { model.send("space.color", id: model.store.space.id, ["color": palette.id]) } label: {
                             VStack(spacing: 7) {
-                                RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [palette.sidebar(dark: model.dark), palette.surface(dark: model.dark)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [palette.sidebar(dark: model.dark, vivid: model.vivid), palette.surface(dark: model.dark, vivid: model.vivid)], startPoint: .topLeading, endPoint: .bottomTrailing))
                                     .frame(height: 40)
                                     .overlay { if model.store.space.color == palette.id { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(model.ink) } }
                                 Text(palette.name).font(.system(size: 10, weight: .medium))
@@ -102,6 +102,9 @@ struct SettingsView: View {
                         }.accessibilityLabel(palette.name+" Space color").accessibilityValue(model.store.space.color == palette.id ? "Selected" : "")
                     }
                 }
+            }
+            group("Color") {
+                choice("Intensity", key: "colorIntensity", value: model.store.state.preferences.colorIntensity ?? "soft", options: [("soft", "Soft"), ("vivid", "Vivid")])
             }
             group("Sidebar") {
                 choice("Position", key: "sidebarSide", value: model.store.state.preferences.sidebarSide ?? "left", options: [("left", "Left"), ("right", "Right")])

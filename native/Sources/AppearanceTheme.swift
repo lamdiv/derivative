@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 private func tone(_ hex: UInt32) -> Color {
@@ -14,6 +15,15 @@ struct SpacePalette: Identifiable {
     let darkSidebar: Color
     func surface(dark: Bool) -> Color { dark ? self.dark : light }
     func sidebar(dark: Bool) -> Color { dark ? darkSidebar : lightSidebar }
+    // Vivid carries the Space color into the window frame and sidebar, the way
+    // Arc tints its chrome. The webpage itself always stays neutral.
+    func surface(dark: Bool, vivid: Bool) -> Color { vivid ? mix(surface(dark: dark), dark ? 0.20 : 0.20) : surface(dark: dark) }
+    func sidebar(dark: Bool, vivid: Bool) -> Color { vivid ? mix(sidebar(dark: dark), dark ? 0.32 : 0.34) : sidebar(dark: dark) }
+    private func mix(_ base: Color, _ amount: CGFloat) -> Color {
+        guard let from = NSColor(base).usingColorSpace(.sRGB), let to = NSColor(accent).usingColorSpace(.sRGB),
+              let blended = from.blended(withFraction: amount, of: to) else { return base }
+        return Color(nsColor: blended)
+    }
     // Neutral reading surfaces keep the webpage in focus. Space color lives in
     // the sidebar's subtle tint and small accents rather than a full color wash.
     static let all: [SpacePalette] = [
