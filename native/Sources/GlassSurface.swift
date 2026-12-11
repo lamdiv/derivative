@@ -8,6 +8,7 @@ private struct GlassSurface: ViewModifier {
     var dark: Bool
     var accent: Color
     var surface: Color
+    var glow: Color
     var radius: CGFloat
     var kind: GlassSurfaceKind
     var elevated: Bool
@@ -17,9 +18,9 @@ private struct GlassSurface: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if #available(macOS 26, *), !reduceTransparency, kind == .sidebar {
             content.background {
-                shape.fill(LinearGradient(colors: [surface.opacity(0.96), surface.opacity(0.90)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                shape.fill(LinearGradient(colors: [surface.opacity(0.96), glow.opacity(0.92)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .allowsHitTesting(false)
-            }.glassEffect(.regular.tint(accent.opacity(0.025)), in: shape)
+            }.glassEffect(.regular.tint(accent.opacity(0.06)), in: shape)
         } else {
             // Reading and editing surfaces stay stable while their contents
             // change. Glass belongs at the outer edge, not over live text.
@@ -28,7 +29,8 @@ private struct GlassSurface: ViewModifier {
                     shape.fill(.white.opacity(dark ? 0.055 : 0.50))
                 } else {
                     if !reduceTransparency && kind != .sidebar { shape.fill(.regularMaterial) }
-                    shape.fill(surface.opacity(reduceTransparency ? 1 : kind == .sidebar ? 0.95 : 0.985))
+                    if kind == .sidebar { shape.fill(LinearGradient(colors: [surface, glow], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(reduceTransparency ? 1 : 0.95)) }
+                    else { shape.fill(surface.opacity(reduceTransparency ? 1 : 0.985)) }
                 }
             }.overlay {
                 shape.strokeBorder(LinearGradient(colors: [.white.opacity(dark ? 0.12 : 0.60), .white.opacity(dark ? 0.035 : 0.22)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: kind == .control ? 0.5 : 0.75)
@@ -39,6 +41,6 @@ private struct GlassSurface: ViewModifier {
 }
 extension View {
     @MainActor func derivativeGlass(_ model: BrowserModel, radius: CGFloat, kind: GlassSurfaceKind, elevated: Bool = false) -> some View {
-        modifier(GlassSurface(dark: model.dark, accent: model.accent, surface: kind == .sidebar ? model.sidebarSurface : model.surface, radius: radius, kind: kind, elevated: elevated))
+        modifier(GlassSurface(dark: model.dark, accent: model.accent, surface: kind == .sidebar ? model.sidebarSurface : model.surface, glow: kind == .sidebar ? model.sidebarGlow : model.surface, radius: radius, kind: kind, elevated: elevated))
     }
 }

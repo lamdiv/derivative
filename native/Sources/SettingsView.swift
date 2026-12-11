@@ -88,12 +88,17 @@ struct SettingsView: View {
                     Spacer()
                     Text(model.palette.name).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                HStack(spacing: 9) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 5), spacing: 9) {
                     ForEach(SpacePalette.all) { palette in
                         Button { model.send("space.color", id: model.store.space.id, ["color": palette.id]) } label: {
                             VStack(spacing: 7) {
-                                RoundedRectangle(cornerRadius: 10).fill(LinearGradient(colors: [palette.sidebar(dark: model.dark, vivid: model.vivid), palette.surface(dark: model.dark, vivid: model.vivid)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                                    .frame(height: 40)
+                                RoundedRectangle(cornerRadius: 10).fill(palette.gradient(dark: model.dark, vivid: model.vivid))
+                                    .frame(height: 44)
+                                    .overlay(alignment: .bottomLeading) {
+                                        Circle().fill(LinearGradient(colors: [palette.accent, palette.glow], startPoint: .topLeading, endPoint: .bottomTrailing))
+                                            .frame(width: 14, height: 14).padding(7)
+                                    }
+                                    .overlay { RoundedRectangle(cornerRadius: 10).strokeBorder(model.store.space.color == palette.id ? palette.accent : .white.opacity(model.dark ? 0.06 : 0.5), lineWidth: model.store.space.color == palette.id ? 2 : 0.5) }
                                     .overlay { if model.store.space.color == palette.id { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(model.ink) } }
                                 Text(palette.name).font(.system(size: 10, weight: .medium))
                             }.padding(6).frame(maxWidth: .infinity)
@@ -182,7 +187,7 @@ struct SettingsView: View {
         HStack(spacing: 6) {
             ForEach(SpacePalette.all) { palette in
                 Button { select(palette.id) } label: {
-                    Circle().fill(palette.accent).frame(width: 18, height: 18)
+                    Circle().fill(LinearGradient(colors: [palette.accent, palette.glow], startPoint: .topLeading, endPoint: .bottomTrailing)).frame(width: 18, height: 18)
                         .overlay { if value == palette.id { Image(systemName: "checkmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.black.opacity(0.7)) } }
                         .padding(3).contentShape(Circle())
                 }.accessibilityLabel(palette.name+" for "+label).accessibilityValue(value == palette.id ? "Selected" : "").help(palette.name)

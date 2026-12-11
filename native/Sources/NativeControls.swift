@@ -67,6 +67,7 @@ struct BrowserDownload: Identifiable {
     var vivid: Bool { store.state.preferences.colorIntensity == "vivid" }
     var surface: Color { palette.surface(dark: dark, vivid: vivid) }
     var sidebarSurface: Color { palette.sidebar(dark: dark, vivid: vivid) }
+    var sidebarGlow: Color { palette.sidebarGlow(dark: dark, vivid: vivid) }
     var wash: Color { dark ? .white.opacity(0.065) : .black.opacity(0.035) }
     var accent: Color { palette.accent }
     init(store: BrowserStore) {

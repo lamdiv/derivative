@@ -138,6 +138,13 @@ import Foundation
                 (command["text"] as? String ?? "").withCString { DerivativeFind($0, true, false) }
             case "findNext": controller.findBar?.findNext()
             case "closeFind": controller.hideFind()
+            case "capture":
+                // Render the native chrome (not webpage pixels) to a PNG for visual review.
+                let view = controller.root
+                if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                    view.cacheDisplay(in: view.bounds, to: rep)
+                    try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: command["path"] as? String ?? "/dev/null"))
+                }
             case "tabMute": controller.perform("tab.mute", ["id": id, "muted": String(command["muted"] as? Bool ?? true)])
             default:
                 var values: [String: String] = [:]

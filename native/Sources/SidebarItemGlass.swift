@@ -14,7 +14,7 @@ private struct SidebarItemGlass: ViewModifier {
     func body(content: Content) -> some View {
         content.background {
             shape.fill(.white.opacity(opacity))
-            if selected { shape.fill(model.accent.opacity(model.dark ? 0.10 : 0.055)) }
+            if selected { shape.fill(model.accent.opacity(model.dark ? 0.18 : 0.10)) }
         }.overlay {
             shape.strokeBorder(.white.opacity(model.dark ? (selected ? 0.12 : 0.035) : 0.45), lineWidth: 0.5)
                 .allowsHitTesting(false)
