@@ -45,7 +45,7 @@ extension BrowserController {
     }
     func openPeek(_ url: String) {
         guard ready, SavedBrowserState.webURL(url) != nil else { return }
-        closePeek(keep: false)
+        closePeek(keep: false, animated: false)
         closeOverlay(focus: false)
         let tab = BrowserTab(id: "peek-" + UUID().uuidString.prefix(8).lowercased(), spaceId: store.state.activeSpaceId, url: url, title: URL(string: url)?.host ?? url, lastActive: Date().timeIntervalSince1970)
         peekTab = tab; model.peekTitle = ""; model.peekURL = url
@@ -70,12 +70,31 @@ extension BrowserController {
         peekBar?.frame = NSRect(x: pageHost.frame.minX + card.minX, y: pageHost.frame.minY + 12, width: card.width, height: 42)
         DerivativeSetPeekFrame(card.minX, card.minY, card.width, card.height)
     }
-    func closePeek(keep: Bool) {
-        guard var tab = peekTab else { return }
+    func closePeek(keep: Bool, animated: Bool = true) {
+        guard let tab = peekTab else { return }
         peekTab = nil
-        peekScrim?.removeFromSuperview(); peekScrim = nil
-        peekBar?.removeFromSuperview(); peekBar = nil
-        "".withCString { DerivativeSetPeek($0) }
+        let scrim = peekScrim, bar = peekBar
+        peekScrim = nil; peekBar = nil
+        let card = DerivativePeekView().map { Unmanaged<NSView>.fromOpaque($0).takeUnretainedValue() }
+        let finish = { [weak self] in
+            scrim?.removeFromSuperview(); bar?.removeFromSuperview()
+            card?.layer?.cornerRadius = 0
+            guard let self else { return }
+            // A new peek may have opened while this one was animating away.
+            if self.peekTab == nil { "".withCString { DerivativeSetPeek($0) } }
+            self.finishPeek(tab, keep: keep)
+        }
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { finish(); return }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = keep ? 0.24 : 0.16
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
+            scrim?.animator().alphaValue = 0; bar?.animator().alphaValue = 0
+            // Keep grows the card into the page; close fades it away.
+            if keep { card?.animator().frame = pageHost.bounds } else { card?.animator().alphaValue = 0 }
+        }, completionHandler: { MainActor.assumeIsolated { finish() } })
+    }
+    private func finishPeek(_ tab: BrowserTab, keep: Bool) {
+        var tab = tab
         if keep {
             tab.spaceId = store.state.activeSpaceId
             tab.url = model.peekURL.isEmpty ? tab.url : model.peekURL

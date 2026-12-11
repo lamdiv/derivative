@@ -50,6 +50,7 @@ void DerivativeOpenPopup(const char* opener, const char* url, int mode);
 void DerivativeSetPeek(const char* id);
 void DerivativeDiscardPrivateContext(void);
 void DerivativeLinkHover(const char* id, const char* url);
+void* DerivativePeekView(void);
 void DerivativeSetPeekFrame(double x, double y, double width, double height);
 void DerivativeShowError(const char* message);
 void DerivativeTabError(const char* id, const char* message);

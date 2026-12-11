@@ -2,6 +2,7 @@
 // Portions copyright (c) 2010 The Chromium Authors. All rights reserved.
 // macOS event-loop setup adapts cefsimple under ../ThirdParty/CEF-LICENSE.txt.
 #import <AppKit/AppKit.h>
+#import <QuartzCore/QuartzCore.h>
 #include <map>
 #include <algorithm>
 #include <cmath>
@@ -37,6 +38,7 @@ struct Page {
   int sleepProbe = 0;       // Pending DevTools probe that checks the page is safe to sleep.
   int audioProbe = 0;       // Pending DevTools probe that checks for playing media.
   bool audible = false, muted = false;
+  bool peekShown = false;   // The peek card has faded in once.
 };
 std::map<std::string, Page> pages;
 std::map<std::string, CefRefPtr<CefRequestContext>> contexts;
@@ -640,6 +642,25 @@ extern "C" void DerivativeLayoutPages() {
       page.view.wantsLayer = YES; page.view.layer.cornerRadius = 12; page.view.layer.masksToBounds = YES;
       if (!NSEqualRects(page.view.frame, peekFrame)) page.view.frame = peekFrame;
       page.view.autoresizingMask = NSViewNotSizable;
+      if (!page.peekShown) {
+        // Fade the card in once the page has had a moment to paint, instead of
+        // flashing an empty white rectangle.
+        page.peekShown = true; page.view.alphaValue = 0;
+        __weak NSView* view = page.view;
+        const bool still = NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.09 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+          NSView* card = view; if (!card) return;
+          if (!still) {
+            CABasicAnimation* rise = [CABasicAnimation animationWithKeyPath:@"transform.translation.y"];
+            rise.fromValue = @(-14); rise.toValue = @0; rise.duration = 0.24;
+            rise.timingFunction = [CAMediaTimingFunction functionWithControlPoints:0.2 :0.9 :0.3 :1];
+            [card.layer addAnimation:rise forKey:@"peekRise"];
+          }
+          [NSAnimationContext runAnimationGroup:^(NSAnimationContext* context) {
+            context.duration = still ? 0 : 0.2; card.animator.alphaValue = 1;
+          }];
+        });
+      }
       if (page.view.hidden) page.view.hidden = NO;
       continue;
     }
@@ -669,6 +690,10 @@ extern "C" void DerivativeSetPeek(const char* id) {
   peekPage = id; DerivativeLayoutPages();
   auto found = pages.find(peekPage);
   if (found != pages.end() && found->second.browser) found->second.browser->GetHost()->SetFocus(true);
+}
+extern "C" void* DerivativePeekView() {
+  auto found = pages.find(peekPage);
+  return found != pages.end() && found->second.view ? (__bridge void*)found->second.view : nullptr;
 }
 extern "C" void DerivativeSetPeekFrame(double x, double y, double width, double height) {
   peekFrame = NSMakeRect(x, y, width, height);
