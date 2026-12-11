@@ -45,6 +45,7 @@ bool DerivativeImportPasswords(const char* space, const char* name, const char* 
 bool DerivativeContinuePasswordImport(const char* space, const char* selected, const char* token);
 void DerivativePasswordImportResult(const char* token, const char* json);
 void DerivativeCloseDevTools(void);
+void DerivativeShowDevTools(void);
 // mode: 0 foreground tab, 1 background tab (⌘-click), 2 peek (⇧-click).
 void DerivativeOpenPopup(const char* opener, const char* url, int mode);
 void DerivativeSetPeek(const char* id);

@@ -266,6 +266,7 @@ import SwiftUI
         case "command.darkMode": perform("preferences", ["theme": model.dark ? "light" : "dark"])
         case "command.pin": pinActiveTab()
         case "command.find": showFind()
+        case "devtools.open": DerivativeShowDevTools()
         case "command.reload": if let active = store.state.activeTabId { perform("tab.reload", ["id": active]) }
         case "command.downloads": closeOverlay(focus: false); model.downloadsExpanded = true
         case "command.archive": showSearch(edit: false, initialQuery: "archive ")

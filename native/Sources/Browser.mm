@@ -924,6 +924,12 @@ extern "C" int DerivativePasswordWindowCount() { return static_cast<int>(passwor
 
 extern "C" bool DerivativeHasDevTools() { auto browser = Active(); return browser && browser->GetHost()->HasDevTools(); }
 extern "C" void DerivativeCloseDevTools() { if (auto browser = Active()) browser->GetHost()->CloseDevTools(); }
+extern "C" void DerivativeShowDevTools() {
+  auto browser = Active(); if (!browser) return;
+  CefWindowInfo info; CefBrowserSettings settings;
+  info.hidden = getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
+  browser->GetHost()->ShowDevTools(info, nullptr, settings, CefPoint());
+}
 
 // Test launches exercise the same browser-side callback used by native CEF keys.
 extern "C" bool DerivativeTestZoomKey(int key, bool shift, bool command, bool option) {
