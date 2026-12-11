@@ -31,10 +31,10 @@ struct FavoriteTile: View {
     // open favorite lifts into a lighter, clearly selected card.
     private var tile: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        let fill: Color = model.dark
-            ? Color(white: active ? 0.40 : hovered ? 0.21 : 0.165)
-            : Color(white: 1).opacity(active ? 1 : hovered ? 0.85 : 0.62)
-        return shape.fill(fill)
+        // A solid base in the sidebar's own tint, lifted with white, so tiles
+        // match the Space color instead of reading as neutral grey.
+        let lift = model.dark ? (active ? 0.26 : hovered ? 0.10 : 0.06) : (active ? 0.92 : hovered ? 0.72 : 0.50)
+        return ZStack { shape.fill(model.sidebarSurface); shape.fill(Color.white.opacity(lift)) }
             .shadow(color: .black.opacity(active ? (model.dark ? 0.35 : 0.10) : 0), radius: active ? 4 : 0, y: active ? 1 : 0)
             .allowsHitTesting(false)
     }
