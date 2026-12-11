@@ -141,7 +141,7 @@ import SwiftUI
         auxiliaryPanel = panel; overlayKind = "settings"; hideWork?.cancel(); layout(); animateIn(panel)
         window.makeFirstResponder(panel)
     }
-    @objc func about() { model.settingsSection = "General"; settings() }
+    @objc func about() { model.settingsSection = "About"; settings() }
     @objc func reopenTab() {
         guard var tab = closedTabs.first else { return }
         closedTabs.removeFirst(); tab.id = UUID().uuidString

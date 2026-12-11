@@ -145,6 +145,7 @@ import Foundation
                     view.cacheDisplay(in: view.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: command["path"] as? String ?? "/dev/null"))
                 }
+            case "settingsSection": controller.model.settingsSection = command["section"] as? String ?? "General"
             case "dragTab": controller.model.dragging = id.isEmpty ? nil : "tab:"+id
             case "splitDrop": controller.splitWithDropped(id, onLeft: command["left"] as? Bool ?? false)
             case "tabMute": controller.perform("tab.mute", ["id": id, "muted": String(command["muted"] as? Bool ?? true)])

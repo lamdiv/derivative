@@ -46,9 +46,11 @@ struct BrowserUpdateSettings: View {
                     .disabled(!updater.canCheck).buttonStyle(.bordered).controlSize(.small)
                     .accessibilityIdentifier("check-for-updates")
             }
-            Toggle("Check for updates automatically", isOn: Binding(get: { updater.automaticChecks }, set: updater.setAutomaticChecks))
-            Toggle("Download and install updates automatically", isOn: Binding(get: { updater.automaticDownloads }, set: updater.setAutomaticDownloads))
-                .disabled(!updater.automaticChecks)
+            HStack { Text("Check for updates automatically"); Spacer()
+                Toggle("Check for updates automatically", isOn: Binding(get: { updater.automaticChecks }, set: updater.setAutomaticChecks)).labelsHidden() }
+            HStack { Text("Download and install updates automatically"); Spacer()
+                Toggle("Download and install updates automatically", isOn: Binding(get: { updater.automaticDownloads }, set: updater.setAutomaticDownloads)).labelsHidden()
+                    .disabled(!updater.automaticChecks) }
             Text("Updates are verified before installation. Your Spaces, tabs, and website sign-ins are preserved.")
                 .font(.system(size: 10)).foregroundStyle(.secondary)
         }.font(.system(size: 12)).toggleStyle(.switch).controlSize(.small)

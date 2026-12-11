@@ -3,7 +3,7 @@ import AppKit
 
 let browserShortcuts: [(String, String)] = [
     ("New tab", "⌘ T"), ("Edit address", "⌘ L"), ("Show / hide sidebar", "⌘ S"),
-    ("Close tab", "⌘ W"), ("Reopen closed tab", "⇧ ⌘ T"), ("Pin / unpin tab", "⌘ D"),
+    ("Close tab", "⌘ W"), ("Reopen closed tab", "⇧ ⌘ T"), ("New private tab", "⇧ ⌘ N"), ("Pin / unpin tab", "⌘ D"),
     ("Copy page URL", "⇧ ⌘ C"), ("Reload", "⌘ R"), ("Reload without cache", "⇧ ⌘ R"),
     ("Zoom in / out", "⌘ + / −"), ("Actual size", "⌘ 0"),
     ("Recent tabs", "⌃ Tab"), ("Previous recent tab", "⇧ ⌃ Tab"),
@@ -13,50 +13,114 @@ let browserShortcuts: [(String, String)] = [
 ]
 struct SettingsView: View {
     @ObservedObject var model: BrowserModel
-    private let sections = [("General", "slider.horizontal.3"), ("Import", "tray.and.arrow.down"), ("Appearance", "paintpalette"), ("Spaces", "square.stack"), ("Downloads", "arrow.down"), ("Shortcuts", "command")]
+    @State private var query = ""
+    /// Sidebar sections, with the words a search should find them by.
+    private let sections: [(title: String, icon: String, keywords: String)] = [
+        ("General", "gearshape", "search engine google duckduckgo default browser links"),
+        ("Tabs", "square.on.square", "archive sleep restore pick up where you left off closed split session"),
+        ("Appearance", "paintpalette", "theme light dark system color vivid soft intensity sidebar position width behavior float"),
+        ("Spaces", "square.stack", "space rename color delete new"),
+        ("Privacy", "hand.raised", "passwords private browsing clear history cache cookies data sign-ins security"),
+        ("Import", "tray.and.arrow.down", "import bookmarks history passwords chrome firefox safari arc brave"),
+        ("Downloads", "arrow.down.circle", "downloads files finder"),
+        ("Shortcuts", "command", "keyboard shortcuts keys"),
+        ("About", "info.circle", "version updates check automatic install about"),
+    ]
+    private var visibleSections: [(title: String, icon: String, keywords: String)] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        guard !q.isEmpty else { return sections }
+        return sections.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.keywords.localizedCaseInsensitiveContains(q) }
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(spacing: 12) {
-                NativeBrand().scaleEffect(0.5).frame(width: 32, height: 32).foregroundStyle(model.accent)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Settings").font(.system(size: 22, weight: .semibold))
-                    Text("Make yourself at home.").font(.system(size: 11)).foregroundStyle(.secondary)
+        HStack(spacing: 0) {
+            // Sidebar navigation, like System Settings.
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    NativeBrand().scaleEffect(0.42).frame(width: 26, height: 26).foregroundStyle(model.accent)
+                    Text("Settings").font(.system(size: 15, weight: .semibold))
+                }.padding(.horizontal, 6).padding(.bottom, 10)
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.secondary)
+                    TextField("Search", text: $query).textFieldStyle(.plain).font(.system(size: 12))
+                        .onSubmit { if let first = visibleSections.first { model.settingsSection = first.title } }
+                        .accessibilityLabel("Search settings")
+                }.padding(.horizontal, 9).padding(.vertical, 7).background(model.wash.opacity(0.6), in: RoundedRectangle(cornerRadius: 8)).padding(.bottom, 8)
+                ForEach(visibleSections, id: \.title) { section in
+                    let selected = model.settingsSection == section.title
+                    Button { model.settingsSection = section.title } label: {
+                        HStack(spacing: 9) {
+                            Image(systemName: section.icon).font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(selected ? .white : model.accent)
+                                .frame(width: 22, height: 22).background(selected ? model.accent : model.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+                            Text(section.title).font(.system(size: 12, weight: selected ? .semibold : .regular))
+                            Spacer(minLength: 0)
+                        }.padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
+                            .background(selected ? model.wash : .clear, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+                    }.accessibilityLabel(section.title+" settings").accessibilityValue(selected ? "Selected" : "")
                 }
-                Spacer()
-                Button { model.send("overlay.close") } label: {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 28, height: 28).background(model.wash, in: Circle())
-                }.accessibilityLabel("Close settings")
+                if visibleSections.isEmpty { Text("No matches").font(.system(size: 11)).foregroundStyle(.secondary).padding(8) }
+                Spacer(minLength: 0)
+            }.padding(14).frame(width: 196).frame(maxHeight: .infinity, alignment: .top)
+                .background(model.wash.opacity(0.35))
+            Divider().opacity(0.3)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    Spacer()
+                    Button { model.send("overlay.close") } label: {
+                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 26, height: 26).background(model.wash, in: Circle())
+                    }.accessibilityLabel("Close settings").help("Close (Esc)")
+                }.padding(.top, 14).padding(.horizontal, 16)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 18) {
+                        switch model.settingsSection {
+                        case "Import": ImportSettingsView(model: model)
+                        case "Appearance": appearance
+                        case "Spaces": spaces
+                        case "Tabs": tabs
+                        case "Privacy": privacy
+                        case "Downloads": downloads
+                        case "Shortcuts": shortcuts
+                        case "About": about
+                        default: general
+                        }
+                    }.padding(.horizontal, 26).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
+                }.scrollIndicators(.automatic).id(model.settingsSection)
             }
-            HStack(spacing: 3) {
-                ForEach(sections, id: \.0) { title, icon in
-                    Button { model.settingsSection = title } label: {
-                        HStack(spacing: 5) { Image(systemName: icon); Text(title) }.font(.system(size: 11, weight: .medium))
-                            .lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity).padding(.vertical, 9)
-                            .foregroundStyle(model.settingsSection == title ? model.ink : model.ink.opacity(0.55))
-                            .background(model.settingsSection == title ? model.wash : .clear, in: Capsule()).contentShape(Capsule())
-                    }.accessibilityLabel(title+" settings").accessibilityValue(model.settingsSection == title ? "Selected" : "")
-                }
-            }.padding(4).background(model.wash.opacity(0.35), in: Capsule())
-            ScrollView {
-                VStack(alignment: .leading, spacing: 20) {
-                    switch model.settingsSection {
-                    case "Import": ImportSettingsView(model: model)
-                    case "Appearance": appearance
-                    case "Spaces": spaces
-                    case "Downloads": downloads
-                    case "Shortcuts": shortcuts
-                    default: general
-                    }
-                }.padding(2).padding(.bottom, 8).frame(maxWidth: .infinity, alignment: .leading)
-            }.scrollIndicators(.automatic).id(model.settingsSection)
-        }.padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .buttonStyle(SidebarImmediateButtonStyle()).foregroundStyle(model.ink)
             .derivativeGlass(model, radius: 20, kind: .panel, elevated: true)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .preferredColorScheme(model.dark ? .dark : .light).onExitCommand { model.send("overlay.close") }
+    }
+    /// One settings row: an icon tile, a title with a one-line hint, and the control on the right.
+    private func row<Control: View>(_ icon: String, _ title: String, hint: String? = nil, @ViewBuilder control: () -> Control) -> some View {
+        HStack(spacing: 11) {
+            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(model.accent)
+                .frame(width: 26, height: 26).background(model.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 12, weight: .medium))
+                if let hint { Text(hint).font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+            }
+            Spacer(minLength: 12)
+            control()
+        }.padding(.vertical, 2)
+    }
+    /// A preference choice: segmented for a few short options, a menu otherwise.
+    private func option(_ icon: String, _ title: String, hint: String? = nil, key: String, value: String, options: [(String, String)]) -> some View {
+        row(icon, title, hint: hint) {
+            let binding = Binding(get: { value }, set: { model.send("preferences", [key: $0]) })
+            if options.count <= 4 && options.allSatisfy({ $0.1.count <= 9 }) && !options.contains(where: { $0.0 == "custom" }) {
+                Picker(title, selection: binding) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize().controlSize(.small)
+            } else {
+                Picker(title, selection: binding) { ForEach(options, id: \.0) { id, label in Text(label).tag(id).disabled(id == "custom") } }
+                    .labelsHidden().frame(width: 165).controlSize(.small)
+            }
+        }
     }
     private func heading(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 16, weight: .semibold))
+            Text(title).font(.system(size: 20, weight: .semibold))
             Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -66,17 +130,10 @@ struct SettingsView: View {
             content()
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).derivativeGlass(model, radius: 14, kind: .control)
     }
-    private func choice(_ title: String, key: String, value: String, options: [(String, String)]) -> some View {
-        HStack {
-            Text(title).font(.system(size: 12, weight: .medium)); Spacer(minLength: 12)
-            Picker(title, selection: Binding(get: { value }, set: { model.send("preferences", [key: $0]) })) {
-                ForEach(options, id: \.0) { id, label in Text(label).tag(id).disabled(id == "custom") }
-            }.labelsHidden().frame(width: 165).controlSize(.small)
-        }
-    }
+
     private var appearance: some View {
         VStack(alignment: .leading, spacing: 16) {
-            heading("A look that feels like you", "Choose your light, then give each Space its own color.")
+            heading("Appearance", "Choose your light, then give each Space its own color.")
             HStack(spacing: 10) {
                 appearanceChoice("system", title: "System", detail: "Follows your Mac")
                 appearanceChoice("light", title: "Light", detail: "A little daylight")
@@ -109,14 +166,14 @@ struct SettingsView: View {
                 }
             }
             group("Color") {
-                choice("Intensity", key: "colorIntensity", value: model.store.state.preferences.colorIntensity ?? "soft", options: [("soft", "Soft"), ("vivid", "Vivid")])
+                option("sparkles", "Intensity", hint: "Vivid tints the whole window with the Space color.", key: "colorIntensity", value: model.store.state.preferences.colorIntensity ?? "soft", options: [("soft", "Soft"), ("vivid", "Vivid")])
             }
             group("Sidebar") {
-                choice("Position", key: "sidebarSide", value: model.store.state.preferences.sidebarSide ?? "left", options: [("left", "Left"), ("right", "Right")])
+                option("sidebar.left", "Position", key: "sidebarSide", value: model.store.state.preferences.sidebarSide ?? "left", options: [("left", "Left"), ("right", "Right")])
                 Divider().opacity(0.2)
-                choice("Behavior", key: "sidebarMode", value: model.effectiveSidebarMode, options: [("fixed", "Always visible"), ("hover", "Float on hover"), ("hidden", "Hidden")])
+                option("rectangle.lefthalf.inset.filled", "Behavior", key: "sidebarMode", value: model.effectiveSidebarMode, options: [("fixed", "Always visible"), ("hover", "Float on hover"), ("hidden", "Hidden")])
                 Divider().opacity(0.2)
-                choice("Width", key: "sidebarSize", value: model.store.state.preferences.customSidebarWidth == nil ? model.store.state.preferences.sidebarSize : "custom", options: (model.store.state.preferences.customSidebarWidth == nil ? [] : [("custom", "Custom")]) + [("compact", "Compact"), ("comfortable", "Comfortable"), ("wide", "Wide")])
+                option("arrow.left.and.right", "Width", key: "sidebarSize", value: model.store.state.preferences.customSidebarWidth == nil ? model.store.state.preferences.sidebarSize : "custom", options: (model.store.state.preferences.customSidebarWidth == nil ? [] : [("custom", "Custom")]) + [("compact", "Compact"), ("comfortable", "Comfortable"), ("wide", "Wide")])
                 if let width = model.store.state.preferences.customSidebarWidth {
                     Text("Custom width: \(Int(width)) pt. Choose a preset to reset.").font(.system(size: 11)).foregroundStyle(.secondary)
                 } else {
@@ -142,47 +199,75 @@ struct SettingsView: View {
         }.accessibilityLabel(title+" appearance").accessibilityValue(selected ? "Selected" : "")
     }
     private var general: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            heading("The everyday things", "A few preferences to make browsing feel effortless.")
-            group("Browsing") {
-                choice("Search engine", key: "searchEngine", value: model.store.state.preferences.searchEngine, options: [("google", "Google"), ("duckduckgo", "DuckDuckGo")])
+        VStack(alignment: .leading, spacing: 18) {
+            heading("General", "The everyday things.")
+            group("Browser") {
+                DefaultBrowserRow(model: model)
                 Divider().opacity(0.2)
-                choice("Archive unused Today tabs after", key: "archiveAfterHours", value: String(model.store.state.preferences.archiveAfterHours ?? 12), options: [("12", "12 hours"), ("24", "1 day"), ("168", "1 week"), ("0", "Never")])
-                Divider().opacity(0.2)
-                choice("Sleep background tabs after", key: "tabSleepMinutes", value: String(model.store.state.preferences.tabSleepMinutes ?? 30), options: [("15", "15 min"), ("30", "30 min"), ("120", "2 hours"), ("0", "Never")])
-                Divider().opacity(0.2)
-                Toggle(isOn: Binding(get: { model.store.state.preferences.restoreSession }, set: { model.send("preferences", ["restoreSession": String($0)]) })) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text("Pick up where you left off").font(.system(size: 12, weight: .medium))
-                        Text("Restore tabs, split views, and recently closed tabs when you return.").font(.system(size: 10)).foregroundStyle(.secondary)
-                    }
-                }.toggleStyle(.switch).controlSize(.small)
+                option("magnifyingglass", "Search engine", hint: "Used by ⌘T and the address bar.", key: "searchEngine", value: model.store.state.preferences.searchEngine, options: [("google", "Google"), ("duckduckgo", "DuckDuckGo")])
             }
-            group("Updates") { BrowserUpdateSettings() }
+        }
+    }
+    private var tabs: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            heading("Tabs", "Keep the sidebar tidy without losing anything.")
+            group("Tidying") {
+                option("archivebox", "Archive unused Today tabs", hint: "Find them again by typing “archive” in ⌘T.", key: "archiveAfterHours", value: String(model.store.state.preferences.archiveAfterHours ?? 12), options: [("12", "12 hours"), ("24", "1 day"), ("168", "1 week"), ("0", "Never")])
+                Divider().opacity(0.2)
+                option("moon.zzz", "Sleep background tabs", hint: "Frees memory; a tab wakes when you open it.", key: "tabSleepMinutes", value: String(model.store.state.preferences.tabSleepMinutes ?? 30), options: [("15", "15 min"), ("30", "30 min"), ("120", "2 hours"), ("0", "Never")])
+            }
+            group("When you return") {
+                row("arrow.counterclockwise", "Pick up where you left off", hint: "Restore tabs, split views, and recently closed tabs.") {
+                    Toggle("Pick up where you left off", isOn: Binding(get: { model.store.state.preferences.restoreSession }, set: { model.send("preferences", ["restoreSession": String($0)]) }))
+                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                }
+            }
+        }
+    }
+    private var privacy: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            heading("Privacy", "Your data stays on this Mac, with sign-ins kept separate for each Space.")
+            group("Private browsing") {
+                row("eyeglasses", "Private tabs", hint: "Nothing is saved: no history, cookies, or logins. ⇧⌘N") {
+                    Button("Open private tab") { model.send("overlay.close"); model.send("private.open") }.buttonStyle(.bordered).controlSize(.small)
+                }
+            }
             group("Passwords") {
-                Text("Keep passwords in encrypted local storage for " + model.store.space.name + ".").font(.system(size: 11)).foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    Button("Import passwords…") { model.browserImport.spaceID = model.store.state.activeSpaceId; model.settingsSection = "Import" }
-                        .accessibilityIdentifier("open-password-import")
-                    Button("Manage saved passwords…") { model.send("passwords", id: model.store.space.id) }
-                        .accessibilityIdentifier("open-password-manager")
-                }.buttonStyle(.bordered).controlSize(.small)
+                row("key", "Saved passwords", hint: "Encrypted on this Mac for "+model.store.space.name+".") {
+                    HStack(spacing: 6) {
+                        Button("Import…") { model.browserImport.spaceID = model.store.state.activeSpaceId; model.settingsSection = "Import" }
+                            .accessibilityIdentifier("open-password-import")
+                        Button("Manage…") { model.send("passwords", id: model.store.space.id) }
+                            .accessibilityIdentifier("open-password-manager")
+                    }.buttonStyle(.bordered).controlSize(.small)
+                }
             }
             group("Browsing data") {
-                Text("Stored on this Mac, with website sign-ins kept separate for each Space.").font(.system(size: 11)).foregroundStyle(.secondary)
-                HStack(spacing: 8) {
-                    ForEach(["history", "cache", "cookies"], id: \.self) { target in
-                        Button("Clear "+target) { model.send("clear.request", id: target) }.buttonStyle(.bordered).controlSize(.small)
-                    }
+                row("trash", "Clear browsing data", hint: "You'll be asked to confirm.") {
+                    HStack(spacing: 6) {
+                        ForEach(["history", "cache", "cookies"], id: \.self) { target in
+                            Button(target.capitalized) { model.send("clear.request", id: target) }.accessibilityLabel("Clear "+target)
+                        }
+                    }.buttonStyle(.bordered).controlSize(.small)
                 }
             }
-            HStack(spacing: 12) {
-                NativeBrand().scaleEffect(0.55).frame(width: 36, height: 36).foregroundStyle(model.accent)
+        }
+    }
+    private var about: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            HStack(spacing: 14) {
+                NativeBrand().scaleEffect(0.8).frame(width: 52, height: 52).foregroundStyle(model.accent)
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Derivative").font(.system(size: 13, weight: .semibold))
-                    Text("A little space for a curious internet.  ·  " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.1.0")).font(.system(size: 10)).foregroundStyle(.secondary)
+                    Text("Derivative").font(.system(size: 18, weight: .semibold))
+                    Text("A little space for a curious internet.").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-            }.padding(8)
+            }.padding(.top, 4)
+            group("Updates") { BrowserUpdateSettings() }
+            HStack(spacing: 14) {
+                Link("Website", destination: URL(string: "https://derivativebrowser.com/")!)
+                Link("Source on GitHub", destination: URL(string: "https://github.com/lamdiv/derivative")!)
+                Link("Report a problem", destination: URL(string: "https://github.com/lamdiv/derivative/issues")!)
+            }.font(.system(size: 11)).foregroundStyle(model.accent)
         }
     }
     private func swatches(value: String, label: String, select: @escaping (String) -> Void) -> some View {
@@ -198,7 +283,7 @@ struct SettingsView: View {
     }
     private var spaces: some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading("Room for every part of your day", "Each Space keeps its own website sign-ins, tabs, and color.")
+            heading("Spaces", "Each Space keeps its own website sign-ins, tabs, and color.")
             ForEach(model.store.state.spaces) { space in
                 HStack(spacing: 10) {
                     SpaceGlyph(icon: space.icon).foregroundStyle(SpacePalette.named(space.color).accent).frame(width: 30, height: 30).background(model.wash, in: RoundedRectangle(cornerRadius: 9))
@@ -221,7 +306,7 @@ struct SettingsView: View {
     private func createSpace() { model.store.createSpace(name: model.newSpaceName, color: model.newSpaceColor, icon: model.newSpaceColor == "blush" ? "✿" : model.newSpaceColor == "blue" ? "☁" : "✳"); model.newSpaceName = "" }
     private var shortcuts: some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading("Less reaching, more browsing", "Your everyday shortcuts, all in one place.")
+            heading("Shortcuts", "Your everyday shortcuts, all in one place.")
             VStack(spacing: 0) {
                 ForEach(browserShortcuts, id: \.0) { title, keys in
                     HStack {
@@ -235,7 +320,7 @@ struct SettingsView: View {
     }
     private var downloads: some View {
         VStack(alignment: .leading, spacing: 14) {
-            heading("Your downloads", "A little home for the things you keep.")
+            heading("Downloads", "A little home for the things you keep.")
             if model.downloads.isEmpty {
                 VStack(spacing: 12) {
                     Image(systemName: "tray").font(.system(size: 30, weight: .light)).foregroundStyle(model.accent).frame(width: 65, height: 65).background(model.wash, in: RoundedRectangle(cornerRadius: 20))
@@ -285,5 +370,49 @@ struct PageErrorView: View {
             Text(model.store.state.tabs.first { $0.id == id }?.error ?? "Please try again.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Try again") { model.send("tab.reload", id: id) }.buttonStyle(.bordered)
         }.padding(30).frame(maxWidth: .infinity, maxHeight: .infinity).background(model.surface).foregroundStyle(model.ink).preferredColorScheme(model.dark ? .dark : .light)
+    }
+}
+
+/// Shows whether Derivative opens links from other apps, and offers to make it so.
+struct DefaultBrowserRow: View {
+    @ObservedObject var model: BrowserModel
+    @State private var isDefault = DefaultBrowser.isCurrent
+    @State private var asking = false
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: "safari").font(.system(size: 11, weight: .semibold)).foregroundStyle(model.accent)
+                .frame(width: 26, height: 26).background(model.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Default browser").font(.system(size: 12, weight: .medium))
+                Text(isDefault ? "Links from other apps open in Derivative, in a peek card." : "Open links from Mail, Messages, and other apps in Derivative.")
+                    .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 12)
+            if isDefault {
+                Label("Default", systemImage: "checkmark.circle.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(model.accent)
+            } else {
+                Button(asking ? "Waiting…" : "Make default") {
+                    asking = true
+                    DefaultBrowser.makeCurrent { ok in asking = false; isDefault = ok || DefaultBrowser.isCurrent }
+                }.buttonStyle(.borderedProminent).tint(model.accent).controlSize(.small).disabled(asking)
+                    .accessibilityLabel("Make Derivative your default browser")
+            }
+        }.padding(.vertical, 2)
+            .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in isDefault = DefaultBrowser.isCurrent }
+    }
+}
+enum DefaultBrowser {
+    static var isCurrent: Bool {
+        guard let app = NSWorkspace.shared.urlForApplication(toOpen: URL(string: "https://example.com/")!) else { return false }
+        return Bundle(url: app)?.bundleIdentifier == Bundle.main.bundleIdentifier
+    }
+    /// macOS asks the person to confirm; the callback reports the final state.
+    static func makeCurrent(_ done: @escaping @MainActor (Bool) -> Void) {
+        let app = Bundle.main.bundleURL
+        NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: "http") { first in
+            NSWorkspace.shared.setDefaultApplication(at: app, toOpenURLsWithScheme: "https") { second in
+                Task { @MainActor in done(first == nil && second == nil) }
+            }
+        }
     }
 }

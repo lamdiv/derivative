@@ -240,7 +240,7 @@ import QuartzCore
             scrim.frame = bounds
             if scrim.superview != root { root.addSubview(scrim, positioned: .above, relativeTo: sidebar) }
             if panel.superview != root { root.addSubview(panel, positioned: .above, relativeTo: scrim) }
-            let width = min(overlayKind == "recent" ? 460.0 : 660.0, bounds.width-48)
+            let width = min(overlayKind == "recent" ? 460.0 : 780.0, bounds.width-48)
             let height = min(overlayKind == "recent" ? Double(model.recentIDs.count)*54+60 : 620, bounds.height-80)
             panel.frame = NSRect(x: (bounds.width-width)/2, y: max(40, (bounds.height-height)/2), width: width, height: height)
         }
