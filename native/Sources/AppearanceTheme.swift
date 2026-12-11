@@ -15,15 +15,16 @@ struct SpacePalette: Identifiable {
     let dark: Color
     let lightSidebar: Color
     let darkSidebar: Color
-    // Dark tones sit a step deeper than the swatch values so the chrome stays calm at night.
-    func surface(dark: Bool) -> Color { dark ? mix(self.dark, .black, 0.28) : light }
-    func sidebar(dark: Bool) -> Color { dark ? mix(darkSidebar, .black, 0.24) : lightSidebar }
+    // Dark mode is a calm near-neutral charcoal carrying only a hint of the
+    // theme, so color reads as a mood rather than a wash.
+    func surface(dark: Bool) -> Color { dark ? mix(tone(0x161619), self.dark, 0.30) : light }
+    func sidebar(dark: Bool) -> Color { dark ? mix(tone(0x1D1D21), darkSidebar, 0.38) : lightSidebar }
     // Vivid pushes the Space color further into the window frame and sidebar.
     // The webpage itself always stays neutral.
-    func surface(dark: Bool, vivid: Bool) -> Color { vivid ? mix(surface(dark: dark), accent, dark ? 0.10 : 0.14) : surface(dark: dark) }
-    func sidebar(dark: Bool, vivid: Bool) -> Color { vivid ? mix(sidebar(dark: dark), accent, dark ? 0.14 : 0.20) : sidebar(dark: dark) }
+    func surface(dark: Bool, vivid: Bool) -> Color { vivid ? mix(surface(dark: dark), accent, dark ? 0.06 : 0.14) : surface(dark: dark) }
+    func sidebar(dark: Bool, vivid: Bool) -> Color { vivid ? mix(sidebar(dark: dark), accent, dark ? 0.09 : 0.20) : sidebar(dark: dark) }
     /// The far end of the sidebar gradient.
-    func sidebarGlow(dark: Bool, vivid: Bool) -> Color { mix(sidebar(dark: dark, vivid: vivid), glow, dark ? (vivid ? 0.18 : 0.11) : (vivid ? 0.32 : 0.24)) }
+    func sidebarGlow(dark: Bool, vivid: Bool) -> Color { mix(sidebar(dark: dark, vivid: vivid), glow, dark ? (vivid ? 0.10 : 0.06) : (vivid ? 0.32 : 0.24)) }
     func gradient(dark: Bool, vivid: Bool) -> LinearGradient {
         LinearGradient(colors: [sidebar(dark: dark, vivid: vivid), sidebarGlow(dark: dark, vivid: vivid)], startPoint: .topLeading, endPoint: .bottomTrailing)
     }

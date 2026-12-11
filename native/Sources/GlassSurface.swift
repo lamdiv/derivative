@@ -20,7 +20,7 @@ private struct GlassSurface: ViewModifier {
             content.background {
                 shape.fill(LinearGradient(colors: [surface.opacity(0.96), glow.opacity(0.92)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .allowsHitTesting(false)
-            }.glassEffect(.regular.tint(accent.opacity(0.06)), in: shape)
+            }.glassEffect(.regular.tint(accent.opacity(dark ? 0.03 : 0.06)), in: shape)
         } else {
             // Reading and editing surfaces stay stable while their contents
             // change. Glass belongs at the outer edge, not over live text.
