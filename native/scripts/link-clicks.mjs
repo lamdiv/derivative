@@ -28,6 +28,13 @@ try{
   let info;await waitFor(async()=>{const list=await fetch(`http://127.0.0.1:${port}/json/list`).then(r=>r.json());info=list.find(p=>p.url===address+'/');return !!info;},'page');
   target=new NativeTarget(info.webSocketDebuggerUrl);await target.ready;
   await waitFor(async()=>await target.evaluate(()=>!!document.getElementById('l')),'link rendered');
+  // Hovering a link shows an Arc-style hint at the bottom of the page; leaving hides it.
+  await target.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:50,y:40});
+  await waitFor(async()=>{const s=await snapshot();return s.hoverLink===address+'/target'&&s.linkStatusVisible;},'hovering a link did not show its address');
+  {const s=await snapshot();assert.ok(s.linkStatusBounds.y+s.linkStatusBounds.height<=s.pageBounds.y+s.pageBounds.height&&s.linkStatusBounds.x>=s.pageBounds.x,'hint sits inside the page');}
+  if(process.env.LINK_CAPTURE) await command(driver,'capture',{path:process.env.LINK_CAPTURE});
+  await target.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:600,y:400});
+  await waitFor(async()=>!(await snapshot()).linkStatusVisible,'leaving the link did not hide the hint');
   const count=(await snapshot()).state.tabs.length;
   await click(8); // Shift
   await waitFor(async()=>{const s=await snapshot();return s.peekOpen&&s.peekURL===address+'/target';},'⇧-click did not open a peek');
@@ -36,6 +43,6 @@ try{
   await click(4); // Meta (⌘): background tab
   await waitFor(async()=>(await snapshot()).state.tabs.length===count+1,'⌘-click did not open a background tab');
   {const s=await snapshot();assert.equal(s.state.tabs.find(t=>t.id===s.state.activeTabId).url,address+'/','⌘-click keeps the current tab');}
-  console.log('PASS: real ⇧-click opens a peek and ⌘-click opens a background tab.');
+  console.log('PASS: link hover shows its address; real ⇧-click opens a peek and ⌘-click opens a background tab.');
 }catch(error){console.error(logs.slice(-2000));throw error;}
 finally{target?.close();const exited=new Promise(r=>app.once('exit',r));app.kill();await exited;server.close();await rm(profile,{recursive:true,force:true,maxRetries:5});}

@@ -72,6 +72,7 @@ import QuartzCore
     let splitDivider = SplitDivider()
     let sidebarResizeHandle = SidebarResizeHandle()
     var zoomIndicator: ZoomIndicatorHost!
+    var linkStatus: LinkStatusHost!
     var zoomDismiss: DispatchWorkItem?
     var zoomIndicatorGeneration = 0
     var sidebarResizing = false
@@ -114,6 +115,9 @@ import QuartzCore
         zoomIndicator = ZoomIndicatorHost(rootView: ZoomIndicatorView(model: model))
         zoomIndicator.safeAreaRegions = []; zoomIndicator.sizingOptions = []
         root.addSubview(zoomIndicator)
+        linkStatus = LinkStatusHost(rootView: LinkStatusView(model: model))
+        linkStatus.safeAreaRegions = []; linkStatus.isHidden = true
+        root.addSubview(linkStatus)
         sidebarResizeHandle.controller = self
         root.addSubview(sidebarResizeHandle)
         // Native AppKit controls in the content hierarchy avoid the title bar's
@@ -160,6 +164,10 @@ import QuartzCore
             MainActor.assumeIsolated {
                 guard let self, event.window === self.window else { return }
                 if event.type == .keyDown, self.handleKey(event) { consumed = true; return }
+                if event.type == .flagsChanged, !self.model.hoverLink.isEmpty {
+                    let flags = event.modifierFlags.intersection([.command, .shift])
+                    if self.model.hoverModifiers != flags { self.model.hoverModifiers = flags; DispatchQueue.main.async { self.layoutLinkStatus() } }
+                }
                 if event.type == .flagsChanged, !event.modifierFlags.contains(.control), !self.model.recentIDs.isEmpty { self.commitRecent(); return }
                 if event.type == .mouseMoved && NSEvent.pressedMouseButtons & 1 == 0 {
                     if self.model.dragging != nil { self.model.dragging = nil }
@@ -250,6 +258,7 @@ import QuartzCore
             if pageHost.subviews.last !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
         }
         layoutPeek()
+        layoutLinkStatus()
         if splitDrop.superview != nil { splitDrop.frame = pageHost.frame }
         if ready { DerivativeLayoutPages(); layoutErrors() }
         layoutFindBar()
@@ -280,6 +289,7 @@ import QuartzCore
     }
     func showActive(preserveSearch: Bool = false) {
         guard ready else { return }
+        if !model.hoverLink.isEmpty { model.hoverLink = ""; layoutLinkStatus() }
         if peekTab != nil { closePeek(keep: false) }
         dismissZoomIndicator()
         model.siteControlsOpen = false

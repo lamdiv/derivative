@@ -37,6 +37,8 @@ struct BrowserDownload: Identifiable {
     @Published var downloads: [BrowserDownload] = []
     @Published var downloadsExpanded = false
     @Published var peekTitle = ""
+    @Published var hoverLink = ""
+    @Published var hoverModifiers: NSEvent.ModifierFlags = []
     @Published var peekURL = ""
     /// The latest download, shown as a small card above the sidebar footer.
     @Published var downloadToast: BrowserDownload?

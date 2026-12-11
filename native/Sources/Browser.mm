@@ -321,6 +321,11 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     return true;
   }
   void OnFullscreenModeChange(CefRefPtr<CefBrowser>, bool fullscreen) override { DerivativeWebsiteFullscreen(fullscreen); }
+  // Chromium reports the hovered link's URL as the status message.
+  void OnStatusMessage(CefRefPtr<CefBrowser>, const CefString& value) override {
+    const std::string text = value.ToString();
+    DerivativeLinkHover(id_.c_str(), text.size() > 2048 ? text.substr(0, 2048).c_str() : text.c_str());
+  }
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
     auto found = pages.find(id_); if (found == pages.end()) return;
     found->second.title = title.ToString(); Publish(id_);

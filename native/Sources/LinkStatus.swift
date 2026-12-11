@@ -1,0 +1,66 @@
+import AppKit
+import SwiftUI
+
+/// Arc-style link hint: hovering a link shows where it goes in a small pill at
+/// the bottom of the page, and what a modifier-click will do.
+struct LinkStatusView: View {
+    @ObservedObject var model: BrowserModel
+    var body: some View {
+        let (verb, tail) = phrase
+        HStack(spacing: 0) {
+            if !verb.isEmpty { Text(verb + " ").foregroundStyle(.white.opacity(0.7)) }
+            Text(display).fontWeight(.semibold).foregroundStyle(.white)
+            if !tail.isEmpty { Text(" " + tail).foregroundStyle(.white.opacity(0.7)) }
+        }
+        .font(.system(size: 11)).lineLimit(1).truncationMode(.middle)
+        .padding(.horizontal, 11).padding(.vertical, 6)
+        .background(Capsule().fill(Color(nsColor: NSColor(white: 0.08, alpha: 0.88))))
+        .overlay(Capsule().strokeBorder(.white.opacity(0.12), lineWidth: 0.5))
+        .fixedSize()
+    }
+    /// The link as people read it: no scheme, no trailing slash.
+    private var display: String {
+        var text = model.hoverLink
+        for prefix in ["https://", "http://"] where text.hasPrefix(prefix) { text.removeFirst(prefix.count) }
+        if text.hasPrefix("www.") { text.removeFirst(4) }
+        if text.hasSuffix("/") && text.filter({ $0 == "/" }).count == 1 { text.removeLast() }
+        return text.count > 90 ? String(text.prefix(87)) + "…" : text
+    }
+    private var phrase: (String, String) {
+        let web = model.hoverLink.hasPrefix("http://") || model.hoverLink.hasPrefix("https://")
+        guard web else { return ("", "") }
+        let flags = model.hoverModifiers
+        if flags.contains(.command) && flags.contains(.shift) { return ("Open", "in a new tab and focus it") }
+        if flags.contains(.command) { return ("Open", "in a background tab") }
+        if flags.contains(.shift) { return ("Peek", "") }
+        return ("", "")
+    }
+}
+
+final class LinkStatusHost: NSHostingView<LinkStatusView> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+extension BrowserController {
+    func layoutLinkStatus() {
+        let hidden = model.hoverLink.isEmpty || peekTab != nil
+        if linkStatus.isHidden != hidden { linkStatus.isHidden = hidden }
+        guard !hidden else { return }
+        let size = linkStatus.fittingSize
+        let width = min(size.width, max(120, pageHost.frame.width - 24))
+        linkStatus.frame = NSRect(x: pageHost.frame.minX + 10, y: pageHost.frame.maxY - size.height - 10, width: width, height: size.height)
+        if root.subviews.last !== linkStatus { root.addSubview(linkStatus, positioned: .above, relativeTo: nil) }
+    }
+}
+
+@_cdecl("DerivativeLinkHover") @MainActor func linkHover(_ id: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>) {
+    guard let controller = currentController else { return }
+    let id = String(cString: id), url = String(cString: url)
+    // Only the page you're looking at (or the peek) may show a hint.
+    guard id == controller.store.state.activeTabId || controller.model.splitIDs.contains(id) || id == controller.peekTab?.id else { return }
+    if controller.model.hoverLink != url {
+        controller.model.hoverLink = url
+        controller.model.hoverModifiers = NSEvent.modifierFlags.intersection([.command, .shift])
+        controller.layoutLinkStatus()
+    }
+}
