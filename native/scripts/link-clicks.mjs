@@ -30,8 +30,18 @@ try{
   await waitFor(async()=>await target.evaluate(()=>!!document.getElementById('l')),'link rendered');
   // Hovering a link shows an Arc-style hint at the bottom of the page; leaving hides it.
   await target.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:50,y:40});
+  await new Promise(r=>setTimeout(r,150));
+  assert.equal((await snapshot()).linkStatusVisible,false,'the first hint waits a moment, like Arc');
   await waitFor(async()=>{const s=await snapshot();return s.hoverLink===address+'/target'&&s.linkStatusVisible;},'hovering a link did not show its address');
-  {const s=await snapshot();assert.ok(s.linkStatusBounds.y+s.linkStatusBounds.height<=s.pageBounds.y+s.pageBounds.height&&s.linkStatusBounds.x>=s.pageBounds.x,'hint sits inside the page');}
+  const clear=s=>s.linkStatusBounds.y+s.linkStatusBounds.height<=s.pageBounds.y+s.pageBounds.height&&s.linkStatusBounds.x>=s.pageBounds.x&&(!s.state.preferences||true);
+  const offSidebar=s=>s.sidebarBounds.width===0||s.linkStatusBounds.x>=s.sidebarBounds.x+s.sidebarBounds.width||s.linkStatusBounds.x+s.linkStatusBounds.width<=s.sidebarBounds.x||!s.sidebarPinned;
+  {const s=await snapshot();console.log('pinned',s.sidebarPinned,'hint',JSON.stringify(s.linkStatusBounds),'page',JSON.stringify(s.pageBounds),'sidebar',JSON.stringify(s.sidebarBounds));assert.ok(clear(s),'hint sits inside the page');assert.ok(offSidebar(s),'hint must not cover a fixed sidebar');}
+  // Arc's timing: once a hint is up, the next link updates it at once.
+  await target.evaluate(()=>{const b=document.createElement('a');b.id='m';b.href='/other';b.textContent='other';b.style.cssText='display:block;position:fixed;left:0;top:120px;width:300px;height:80px';document.body.append(b);});
+  await target.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:50,y:150});
+  {const t=Date.now();await waitFor(async()=>(await snapshot()).hoverLink===address+'/other','second link');assert.ok(Date.now()-t<400,'second link should update quickly');}
+  await target.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:50,y:40});
+  await waitFor(async()=>(await snapshot()).hoverLink===address+'/target','back to first link');
   if(process.env.LINK_CAPTURE) await command(driver,'capture',{path:process.env.LINK_CAPTURE});
   await target.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:600,y:400});
   await waitFor(async()=>!(await snapshot()).linkStatusVisible,'leaving the link did not hide the hint');

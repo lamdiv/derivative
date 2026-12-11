@@ -191,7 +191,7 @@ import Foundation
                 "pageFrames": controller.pageHost.subviews.filter { $0 !== controller.home && $0 !== controller.splitDivider && !$0.isHidden }.map { rect($0.frame) },
                 "state": state, "loadedPages": DerivativePageCount(), "sleepingIDs": Array(controller.model.sleepingIDs), "audibleIDs": Array(controller.model.audibleIDs), "mutedIDs": Array(controller.model.mutedIDs),
                 "peekOpen": controller.peekTab != nil, "peekID": controller.peekTab?.id ?? "", "peekURL": controller.model.peekURL, "peekTitle": controller.model.peekTitle,
-                "closedTabCount": controller.closedTabs.count, "splitDropAttached": controller.splitDrop.superview != nil, "hoverLink": controller.model.hoverLink, "linkStatusVisible": !controller.linkStatus.isHidden, "linkStatusBounds": rect(controller.linkStatus.frame),
+                "closedTabCount": controller.closedTabs.count, "splitDropAttached": controller.splitDrop.superview != nil, "hoverLink": controller.model.linkStatusText, "linkStatusVisible": !controller.linkStatus.isHidden, "sidebarPinned": controller.model.pinned, "linkStatusBounds": rect(controller.linkStatus.frame),
                 "findOpen": controller.findBar != nil, "findStatus": controller.findBar?.statusText ?? "",
                 "searchSelectionLength": (controller.window.firstResponder as? NSTextView)?.selectedRange.length ?? -1,
                 "searchBounds": rect(controller.searchPanel?.frame ?? .zero), "searchOpen": controller.searchPanel != nil, "homeVisible": !controller.home.isHidden, "clearingTabs": controller.model.clearingTabs,

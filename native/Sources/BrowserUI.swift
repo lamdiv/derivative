@@ -73,6 +73,8 @@ import QuartzCore
     let sidebarResizeHandle = SidebarResizeHandle()
     var zoomIndicator: ZoomIndicatorHost!
     var linkStatus: LinkStatusHost!
+    var linkStatusWork: DispatchWorkItem?
+    var linkStatusLastShown = Date.distantPast
     var zoomDismiss: DispatchWorkItem?
     var zoomIndicatorGeneration = 0
     var sidebarResizing = false
@@ -116,7 +118,7 @@ import QuartzCore
         zoomIndicator.safeAreaRegions = []; zoomIndicator.sizingOptions = []
         root.addSubview(zoomIndicator)
         linkStatus = LinkStatusHost(rootView: LinkStatusView(model: model))
-        linkStatus.safeAreaRegions = []; linkStatus.isHidden = true
+        linkStatus.safeAreaRegions = []; linkStatus.sizingOptions = []; linkStatus.isHidden = true
         root.addSubview(linkStatus)
         sidebarResizeHandle.controller = self
         root.addSubview(sidebarResizeHandle)
@@ -164,7 +166,7 @@ import QuartzCore
             MainActor.assumeIsolated {
                 guard let self, event.window === self.window else { return }
                 if event.type == .keyDown, self.handleKey(event) { consumed = true; return }
-                if event.type == .flagsChanged, !self.model.hoverLink.isEmpty {
+                if event.type == .flagsChanged, !self.model.linkStatusText.isEmpty {
                     let flags = event.modifierFlags.intersection([.command, .shift])
                     if self.model.hoverModifiers != flags { self.model.hoverModifiers = flags; DispatchQueue.main.async { self.layoutLinkStatus() } }
                 }
@@ -289,7 +291,7 @@ import QuartzCore
     }
     func showActive(preserveSearch: Bool = false) {
         guard ready else { return }
-        if !model.hoverLink.isEmpty { model.hoverLink = ""; layoutLinkStatus() }
+        if !model.hoverLink.isEmpty || !model.linkStatusText.isEmpty { linkStatusWork?.cancel(); model.hoverLink = ""; model.linkStatusText = ""; layoutLinkStatus() }
         if peekTab != nil { closePeek(keep: false) }
         dismissZoomIndicator()
         model.siteControlsOpen = false
