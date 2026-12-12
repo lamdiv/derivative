@@ -10,7 +10,6 @@ struct WelcomeView: View {
     @State private var importing = false
     @State private var isDefault = DefaultBrowser.isCurrent
     @State private var askingDefault = false
-    @State private var drawn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     init(model: BrowserModel) { self.model = model; self.importer = model.browserImport }
     private let steps = 5
@@ -54,22 +53,7 @@ struct WelcomeView: View {
     // MARK: Steps
 
     private var hello: some View {
-        VStack(spacing: 30) {
-            Spacer()
-            // The Dusk app icon, rising in.
-            Image(nsImage: NativeBrand.image).resizable().interpolation(.high).frame(width: 148, height: 148)
-                .shadow(color: palette.accent.opacity(0.7), radius: 44)
-                .scaleEffect(drawn ? 1 : 0.82).opacity(drawn ? 1 : 0)
-                .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.7).delay(0.15)) { drawn = true } }
-            VStack(spacing: 14) {
-                Text("Welcome to Derivative").font(.system(size: 56, weight: .bold, design: .rounded)).tracking(-1.5)
-                    .multilineTextAlignment(.center)
-                Text("The browser that tidies up after you.").font(.system(size: 20, weight: .medium)).opacity(0.7)
-            }
-            .opacity(drawn ? 1 : 0).offset(y: drawn ? 0 : 12)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.8).delay(0.5), value: drawn)
-            Spacer(); Spacer()
-        }
+        WelcomeHello(palette: palette, still: reduceMotion)
     }
 
     private var color: some View {
@@ -330,5 +314,86 @@ extension BrowserController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { WelcomeSound.shared.stop() }
         NSAnimationContext.runAnimationGroup({ context in context.duration = 0.45; panel?.animator().alphaValue = 0 },
             completionHandler: { MainActor.assumeIsolated { self.closeOverlay() } })
+    }
+}
+
+/// The opening moment: the icon lands with a ripple of light, floats and
+/// tilts toward the pointer, and the headline arrives word by word out of a blur.
+struct WelcomeHello: View {
+    let palette: SpacePalette
+    let still: Bool
+    @State private var shown = false
+    @State private var ripple = false
+    @State private var tilt = CGSize.zero
+    @State private var shine = false
+    private let words = ["Welcome", "to", "Derivative"]
+    var body: some View {
+        VStack(spacing: 34) {
+            Spacer()
+            ZStack {
+                // Rings of light that spread out as the icon lands.
+                ForEach(0..<3, id: \.self) { ring in
+                    Circle().strokeBorder(.white.opacity(0.5), lineWidth: 1.5)
+                        .frame(width: 150, height: 150)
+                        .scaleEffect(ripple ? 2.6 + CGFloat(ring) * 0.5 : 0.8)
+                        .opacity(ripple ? 0 : 0.7)
+                        .animation(still ? nil : .easeOut(duration: 2.2).delay(0.55 + Double(ring) * 0.22), value: ripple)
+                }
+                Circle().fill(RadialGradient(colors: [palette.accent.opacity(0.7), palette.accent.opacity(0)], center: .center, startRadius: 0, endRadius: 170)).frame(width: 340, height: 340)
+                    .scaleEffect(shown ? 1 : 0.4).opacity(shown ? 1 : 0)
+                TimelineView(.animation(paused: still)) { timeline in
+                    let t = timeline.date.timeIntervalSinceReferenceDate
+                    Image(nsImage: NativeBrand.image).resizable().interpolation(.high).frame(width: 156, height: 156)
+                        .overlay(
+                            // A soft highlight that glides across the icon once.
+                            LinearGradient(colors: [.clear, .white.opacity(0.45), .clear], startPoint: .leading, endPoint: .trailing)
+                                .frame(width: 70).rotationEffect(.degrees(20))
+                                .offset(x: shine ? 160 : -160)
+                                .blendMode(.plusLighter)
+                                .mask(Image(nsImage: NativeBrand.image).resizable().frame(width: 156, height: 156))
+                        )
+                        .shadow(color: .black.opacity(0.35), radius: 30, y: 18)
+                        .offset(y: still ? 0 : 6 * sin(t * 1.1))
+                        // Leans toward the pointer: a small drift and turn.
+                        .offset(x: tilt.width * 18, y: tilt.height * 12)
+                        .rotationEffect(.degrees(Double(tilt.width) * 6))
+                }
+                .scaleEffect(shown ? 1 : 0.3).opacity(shown ? 1 : 0)
+                .rotationEffect(.degrees(shown ? 0 : -18))
+                .blur(radius: shown ? 0 : 12)
+            }.frame(height: 200)
+            VStack(spacing: 16) {
+                HStack(spacing: 14) {
+                    ForEach(Array(words.enumerated()), id: \.offset) { index, word in
+                        Text(word).font(.system(size: 60, weight: .bold, design: .rounded)).tracking(-1.6)
+                            .opacity(shown ? 1 : 0).blur(radius: shown ? 0 : 14)
+                            .offset(y: shown ? 0 : 26).scaleEffect(shown ? 1 : 0.9, anchor: .bottom)
+                            .animation(still ? nil : .spring(response: 0.7, dampingFraction: 0.75).delay(0.75 + Double(index) * 0.14), value: shown)
+                    }
+                }
+                Text("The browser that tidies up after you.").font(.system(size: 21, weight: .medium)).opacity(shown ? 0.72 : 0)
+                    .offset(y: shown ? 0 : 10)
+                    .animation(still ? nil : .easeOut(duration: 0.9).delay(1.35), value: shown)
+            }
+            Spacer(); Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+        .onContinuousHover { phase in
+            guard !still else { return }
+            switch phase {
+            case .active(let point):
+                // Tilt toward the pointer, measured from the middle of the window.
+                withAnimation(.interactiveSpring(response: 0.5, dampingFraction: 0.7)) {
+                    tilt = CGSize(width: (point.x / 700) - 0.6, height: (point.y / 500) - 0.7)
+                }
+            case .ended: withAnimation(.spring(response: 0.8, dampingFraction: 0.6)) { tilt = .zero }
+            }
+        }
+        .onAppear {
+            guard !still else { shown = true; return }
+            withAnimation(.spring(response: 0.9, dampingFraction: 0.62).delay(0.15)) { shown = true }
+            ripple = true
+            withAnimation(.easeInOut(duration: 1.1).delay(1.6)) { shine = true }
+        }
     }
 }
