@@ -62,6 +62,8 @@ def main():
         print('PASS: codec build prerequisites are available.')
         return
     work.mkdir(parents=True, exist_ok=True)
+    # Keep Spotlight from indexing millions of source files.
+    (work / '.metadata_never_index').touch()
     url = f'https://raw.githubusercontent.com/chromiumembedded/cef/{CODECS["cefCommit"]}/tools/automate/automate-git.py'
     data = urllib.request.urlopen(url, timeout=60).read()
     if hashlib.sha256(data).hexdigest() != CODECS['automateSha256']:
@@ -77,6 +79,14 @@ def main():
     depot = work / 'depot_tools'
     provenance = {**CODECS, 'depotToolsCommit': subprocess.check_output(['git', '-C', str(depot), 'rev-parse', 'HEAD'], text=True).strip()}
     (cef / 'derivative-build.json').write_text(json.dumps(provenance, indent=2)+'\n')
+    # The checkout can live on an external drive; keep only the small finished
+    # engine on this Mac so later builds work with the drive unplugged.
+    local = ROOT / '.cache/cef-codecs' / cef.name
+    if work.resolve() not in local.resolve().parents:
+        if local.exists(): shutil.rmtree(local)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(cef, local, symlinks=True)
+        cef = local
     candidate = ROOT / 'build/codec-candidate'
     run(sys.executable, ROOT / 'scripts/build.py', '--cef-dir', cef, '--build-dir', candidate)
     app = candidate / 'Derivative.app'
