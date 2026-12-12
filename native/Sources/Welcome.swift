@@ -224,11 +224,11 @@ struct WelcomeAurora: View {
                     blob(palette.accent.opacity(0.7), size: size, scale: 0.6, x: 0.62 + 0.15*sin(t/5 + 1), y: 0.18 + 0.08*cos(t/7 + 2))
                     blob(palette.glow.opacity(0.55), size: size, scale: 0.55, x: 0.18 + 0.08*cos(t/6 + 3), y: 0.82 - 0.06*sin(t/8))
                 }
-                .compositingGroup()
-                .overlay(LinearGradient(colors: [.black.opacity(0.0), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
-                .overlay(WelcomeGrain().opacity(0.06).blendMode(.overlay))
+                .drawingGroup()
             }
         }
+        .overlay(LinearGradient(colors: [.black.opacity(0.0), .black.opacity(0.45)], startPoint: .top, endPoint: .bottom))
+        .overlay(WelcomeGrain().opacity(0.05))
         .animation(.easeInOut(duration: 0.9), value: palette.id)
         .ignoresSafeArea()
     }
@@ -238,20 +238,26 @@ struct WelcomeAurora: View {
         return Circle().fill(RadialGradient(colors: [color.opacity(0.85), color.opacity(0.35), color.opacity(0)], center: .center, startRadius: 0, endRadius: diameter / 2))
             .frame(width: diameter, height: diameter)
             .position(x: size.width * x, y: size.height * y)
-            .blendMode(.screen)
     }
 }
 
-/// A fine noise texture that keeps large gradients from banding.
+/// A fine noise texture that keeps large gradients from banding. Rendered
+/// once into a small tile and repeated, so it costs nothing per frame.
 struct WelcomeGrain: View {
+    private static let tile: NSImage = {
+        let side = 128
+        let image = NSImage(size: NSSize(width: side, height: side))
+        image.lockFocus()
+        NSColor.white.setFill()
+        var generator = SystemRandomNumberGenerator()
+        for _ in 0..<(side * side / 9) {
+            NSRect(x: Int.random(in: 0..<side, using: &generator), y: Int.random(in: 0..<side, using: &generator), width: 1, height: 1).fill()
+        }
+        image.unlockFocus()
+        return image
+    }()
     var body: some View {
-        Canvas { context, size in
-            var generator = SystemRandomNumberGenerator()
-            for _ in 0..<Int(size.width * size.height / 90) {
-                let point = CGPoint(x: .random(in: 0..<size.width, using: &generator), y: .random(in: 0..<size.height, using: &generator))
-                context.fill(Path(CGRect(origin: point, size: CGSize(width: 1, height: 1))), with: .color(.white))
-            }
-        }.allowsHitTesting(false).drawingGroup()
+        Image(nsImage: Self.tile).resizable(resizingMode: .tile).allowsHitTesting(false)
     }
 }
 
@@ -350,22 +356,26 @@ struct WelcomeIntro: View {
     let palette: SpacePalette
     let still: Bool
     @State private var start = Date()
+    /// After the opening plays, nothing here needs to redraw every frame.
+    @State private var finished = false
     private static func ease(_ x: Double) -> Double { let v = min(1, max(0, x)); return v * v * (3 - 2 * v) }
     private static func span(_ e: Double, _ from: Double, _ to: Double) -> Double { ease((e - from) / (to - from)) }
     var body: some View {
-        TimelineView(.animation(paused: still)) { timeline in
+        TimelineView(.animation(paused: still || finished)) { timeline in
             let t = timeline.date.timeIntervalSinceReferenceDate
-            let e = still ? 10 : timeline.date.timeIntervalSince(start)
+            let e = still || finished ? 10 : timeline.date.timeIntervalSince(start)
             ZStack {
-                WelcomeMath(time: t, appear: Self.span(e, 0, 1.2))
+                WelcomeMath(time: t, appear: Self.span(e, 0, 1.2)).drawingGroup()
                 VStack(spacing: 30) {
                     Spacer()
                     ZStack {
-                        WelcomeGraph(elapsed: e, accent: palette.glow)
+                        if e < 3 {
+                            WelcomeGraph(elapsed: e, accent: palette.glow)
                             .frame(width: 460, height: 230)
                             .opacity(1 - Self.span(e, 2.3, 2.9))
                             .scaleEffect(1 - 0.45 * Self.span(e, 2.3, 2.9))
                             .blur(radius: 8 * Self.span(e, 2.4, 2.9))
+                        }
                         DuskMark(progress: Self.span(e, 2.45, 3.6))
                             .frame(width: 230, height: 230)
                             .shadow(color: palette.accent.opacity(0.9 * Self.span(e, 3.0, 3.8)), radius: 36)
@@ -382,7 +392,10 @@ struct WelcomeIntro: View {
                 }
             }
         }
-        .onAppear { start = Date() }
+        .onAppear {
+            start = Date()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 5) { finished = true }
+        }
     }
 }
 
