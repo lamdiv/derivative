@@ -3,17 +3,22 @@ import Combine
 import Sparkle
 import SwiftUI
 
-@MainActor final class BrowserUpdater: NSObject, ObservableObject, SPUUpdaterDelegate, NSMenuItemValidation {
+@MainActor final class BrowserUpdater: NSObject, ObservableObject, SPUUpdaterDelegate, SPUStandardUserDriverDelegate, NSMenuItemValidation {
     static let shared = BrowserUpdater()
     @Published private(set) var canCheck = false
     @Published private(set) var automaticChecks = false
     @Published private(set) var automaticDownloads = false
+    /// A newer version the feed offers; drives the sidebar's Update button.
+    @Published var availableVersion: String?
+    /// Already downloaded and waiting: the button restarts into it.
+    @Published private(set) var readyToInstall = false
+    private var installNow: (() -> Void)?
     private var controller: SPUStandardUpdaterController!
     private var started = false
 
     private override init() {
         super.init()
-        controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: nil)
+        controller = SPUStandardUpdaterController(startingUpdater: false, updaterDelegate: self, userDriverDelegate: self)
         let updater = controller.updater
         updater.publisher(for: \.canCheckForUpdates).receive(on: RunLoop.main).assign(to: &$canCheck)
         updater.publisher(for: \.automaticallyChecksForUpdates).receive(on: RunLoop.main).assign(to: &$automaticChecks)
@@ -25,6 +30,51 @@ import SwiftUI
               ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] == nil else { return }
         started = true
         controller.startUpdater()
+        // Look soon after launch and then every few hours, so new versions show
+        // up quickly as a quiet sidebar button rather than a window.
+        controller.updater.updateCheckInterval = 4 * 60 * 60
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
+            guard let self, self.controller.updater.canCheckForUpdates else { return }
+            self.controller.updater.checkForUpdatesInBackground()
+        }
+    }
+
+    /// "0.1.0-preview.11" reads as "0.1.0 (11)": no "preview" in what people see.
+    static func publicVersion(_ version: String) -> String {
+        guard let range = version.range(of: "-preview.") else { return version }
+        return "\(version[..<range.lowerBound]) (\(version[range.upperBound...]))"
+    }
+
+    /// The sidebar button: restart into a downloaded update, or open the update window.
+    func update() {
+        if let installNow { installNow(); return }
+        controller.checkForUpdates(nil)
+    }
+
+    // MARK: Found / not found
+
+    nonisolated func updater(_ updater: SPUUpdater, didFindValidUpdate item: SUAppcastItem) {
+        let version = item.displayVersionString
+        Task { @MainActor in self.availableVersion = version }
+    }
+    nonisolated func updaterDidNotFindUpdate(_ updater: SPUUpdater) {
+        Task { @MainActor in self.availableVersion = nil; self.readyToInstall = false; self.installNow = nil }
+    }
+    nonisolated func updater(_ updater: SPUUpdater, willInstallUpdateOnQuit item: SUAppcastItem, immediateInstallationBlock: @escaping () -> Void) -> Bool {
+        let version = item.displayVersionString
+        Task { @MainActor in self.availableVersion = version; self.readyToInstall = true; self.installNow = immediateInstallationBlock }
+        return true
+    }
+
+    // MARK: Gentle reminders: no surprise windows for scheduled checks
+
+    nonisolated var supportsGentleScheduledUpdateReminders: Bool { true }
+    nonisolated func standardUserDriverShouldHandleShowingScheduledUpdate(_ update: SUAppcastItem, andInImmediateFocus immediateFocus: Bool) -> Bool {
+        // The sidebar button is the reminder. Sparkle's window opens only when it's pressed.
+        false
+    }
+    nonisolated func standardUserDriverWillFinishUpdateSession() {
+        Task { @MainActor in if !self.readyToInstall { self.availableVersion = nil } }
     }
 
     @objc func checkForUpdates(_ sender: Any?) { controller.checkForUpdates(sender) }
