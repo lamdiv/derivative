@@ -268,6 +268,10 @@ import SwiftUI
         case "command.pin": pinActiveTab()
         case "command.find": showFind()
         case "devtools.open": DerivativeShowDevTools()
+        // While a popover is open the page must not keep receiving mouse moves
+        // (the key window forwards them to its first responder, the page).
+        case "page.blur": window.makeFirstResponder(nil); model.hoverLink = ""; model.linkStatusText = ""; layoutLinkStatus()
+        case "page.focus": if searchPanel == nil && auxiliaryPanel == nil { DerivativeFocusPage() }
         case "site.permission":
             if let tab = store.active, let kind = values["kind"], let value = values["value"] { setSitePermission(space: tab.spaceId, url: model.address, kind: kind, value: value) }
         case "site.permissions.reset":

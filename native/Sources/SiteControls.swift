@@ -126,7 +126,8 @@ private struct SiteControlsPanel: View {
             }
         }.padding(14).frame(width: 268).foregroundStyle(model.ink).derivativeGlass(model, radius: 16, kind: .panel)
             .buttonStyle(.plain).preferredColorScheme(model.dark ? .dark : .light)
-            .onAppear(perform: refresh).onChange(of: model.store.state.activeTabId) { _, _ in refresh() }
+            .onAppear { refresh(); model.send("page.blur") }.onDisappear { model.send("page.focus") }
+            .onChange(of: model.store.state.activeTabId) { _, _ in refresh() }
             .onChange(of: model.address) { _, _ in refresh(); copied = false }
             .task(id: copied) { guard copied else { return }; try? await Task.sleep(for: .seconds(1.5)); copied = false }
     }
