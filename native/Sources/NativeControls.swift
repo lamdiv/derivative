@@ -255,6 +255,7 @@ struct SidebarView: View {
                     }
                 }
             if !model.error.isEmpty { Text(model.error).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(3) }
+            SidebarUpdateButton(model: model)
             if let toast = model.downloadToast, !model.downloadsExpanded {
                 DownloadToast(model: model, item: toast)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -629,5 +630,38 @@ struct HomeView: View {
                 SearchView(model: search, browser: model, submit: submit, dismiss: { search.query = "" }, choose: choose, loadIcons: model.store.active == nil).frame(width: min(720, max(200, geometry.size.width-48)))
             }.frame(maxWidth: .infinity).padding(.top, max(24, geometry.size.height*0.38-110))
         }.background(model.surface).foregroundStyle(model.ink).preferredColorScheme(model.dark ? .dark : .light).ignoresSafeArea()
+    }
+}
+
+/// Arc-style: when a new version is out, a small pill sits above the sidebar
+/// footer. One click restarts into it (or opens the update window).
+struct SidebarUpdateButton: View {
+    @ObservedObject var model: BrowserModel
+    @ObservedObject private var updater = BrowserUpdater.shared
+    @State private var hovering = false
+    var body: some View {
+        if let version = updater.availableVersion {
+            Button { updater.update() } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: updater.readyToInstall ? "arrow.clockwise.circle.fill" : "arrow.down.circle.fill")
+                        .font(.system(size: 16)).foregroundStyle(model.accent)
+                        .symbolEffect(.pulse, options: .repeating, isActive: !hovering)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(updater.readyToInstall ? "Restart to update" : "Update available").font(.system(size: 12, weight: .semibold))
+                        Text("Derivative \(BrowserUpdater.publicVersion(version))").font(.system(size: 10)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(model.wash.opacity(hovering ? 1.4 : 1), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(model.accent.opacity(0.35), lineWidth: 1))
+                .contentShape(RoundedRectangle(cornerRadius: 10))
+            }
+            .buttonStyle(.plain).onHover { hovering = $0 }
+            .help(updater.readyToInstall ? "Restart Derivative to finish updating. Your tabs come back." : "A new version of Derivative is ready to install.")
+            .accessibilityIdentifier("sidebar-update")
+            .transition(.move(edge: .bottom).combined(with: .opacity))
+        }
     }
 }

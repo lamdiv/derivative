@@ -146,6 +146,7 @@ import Foundation
                     view.cacheDisplay(in: view.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: command["path"] as? String ?? "/dev/null"))
                 }
+            case "updateAvailable": BrowserUpdater.shared.availableVersion = (command["version"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             case "welcomeStep": controller.model.welcomeStep = Int(command["step"] as? String ?? "0") ?? 0
             case "settingsSection": controller.model.settingsSection = command["section"] as? String ?? "General"
             case "dragTab": controller.model.dragging = id.isEmpty ? nil : "tab:"+id
