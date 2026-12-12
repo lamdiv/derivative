@@ -272,7 +272,7 @@ struct SettingsView: View {
     private var about: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 14) {
-                NativeBrand().scaleEffect(0.8).frame(width: 52, height: 52).foregroundStyle(Color.primary)
+                NativeBrand().frame(width: 64, height: 64)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Derivative").font(.system(size: 18, weight: .semibold))
                     Text("A little space for a curious internet.").font(.system(size: 11)).foregroundStyle(.secondary)

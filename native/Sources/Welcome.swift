@@ -57,7 +57,7 @@ struct WelcomeView: View {
         VStack(spacing: 30) {
             Spacer()
             // The Dusk app icon, rising in.
-            Image(nsImage: Bundle.main.image(forResource: "Derivative") ?? NSApp.applicationIconImage).resizable().interpolation(.high).frame(width: 148, height: 148)
+            Image(nsImage: NativeBrand.image).resizable().interpolation(.high).frame(width: 148, height: 148)
                 .shadow(color: palette.accent.opacity(0.7), radius: 44)
                 .scaleEffect(drawn ? 1 : 0.82).opacity(drawn ? 1 : 0)
                 .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.7).delay(0.15)) { drawn = true } }
@@ -80,6 +80,7 @@ struct WelcomeView: View {
                 ForEach(SpacePalette.all) { option in
                     let selected = model.store.space.color == option.id
                     Button {
+                        WelcomeSound.shared.tap()
                         withAnimation(.easeInOut(duration: 0.6)) { model.send("space.color", id: model.store.space.id, ["color": option.id]) }
                     } label: {
                         Circle().fill(LinearGradient(colors: [option.accent, option.glow], startPoint: .topLeading, endPoint: .bottomTrailing))
@@ -109,7 +110,7 @@ struct WelcomeView: View {
                 HStack(spacing: 14) {
                     ForEach(sources.prefix(4)) { source in
                         let selected = importer.selectedID == source.id
-                        Button { importer.selectedID = source.id; importer.message = ""; importer.failure = "" } label: {
+                        Button { WelcomeSound.shared.tap(); importer.selectedID = source.id; importer.message = ""; importer.failure = "" } label: {
                             VStack(spacing: 10) {
                                 if let app = BrowserImportModel.appURL(for: BrowserImportModel.browserName(source)) {
                                     Image(nsImage: NSWorkspace.shared.icon(forFile: app.path)).resizable().frame(width: 52, height: 52)
@@ -217,7 +218,9 @@ struct WelcomeView: View {
         }.padding(.horizontal, 40).padding(.bottom, 34)
     }
     private func go(_ next: Int) {
-        withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.88)) { model.welcomeStep = max(0, min(steps - 1, next)) }
+        let target = max(0, min(steps - 1, next))
+        if target != step { WelcomeSound.shared.step(target) }
+        withAnimation(reduceMotion ? nil : .spring(response: 0.55, dampingFraction: 0.88)) { model.welcomeStep = target }
     }
 }
 
@@ -315,6 +318,7 @@ extension BrowserController {
         model.welcomeStep = 0
         let panel = NSHostingView(rootView: WelcomeView(model: model)); panel.safeAreaRegions = []; panel.sizingOptions = []
         auxiliaryPanel = panel; overlayKind = "welcome"; hideWork?.cancel(); layout()
+        WelcomeSound.shared.chime()
         panel.alphaValue = 0
         NSAnimationContext.runAnimationGroup { context in context.duration = 0.35; panel.animator().alphaValue = 1 }
         window.makeFirstResponder(panel)
@@ -322,6 +326,8 @@ extension BrowserController {
     func finishWelcome() {
         guard overlayKind == "welcome" else { return }
         let panel = auxiliaryPanel
+        WelcomeSound.shared.finish()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { WelcomeSound.shared.stop() }
         NSAnimationContext.runAnimationGroup({ context in context.duration = 0.45; panel?.animator().alphaValue = 0 },
             completionHandler: { MainActor.assumeIsolated { self.closeOverlay() } })
     }
