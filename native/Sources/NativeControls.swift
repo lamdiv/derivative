@@ -609,21 +609,11 @@ struct SearchView: View {
         Text(value).font(.system(size: 8, weight: .medium, design: .monospaced)).padding(.horizontal, 4).padding(.vertical, 2).background(browser.wash, in: RoundedRectangle(cornerRadius: 4))
     }
 }
+/// The Dusk app icon, wherever the app shows its own mark.
 struct NativeBrand: View {
+    static let image = Bundle.main.image(forResource: "Derivative") ?? NSApp.applicationIconImage ?? NSImage()
     var body: some View {
-        GeometryReader { geometry in
-            let scale = geometry.size.width/64
-            ZStack {
-                Path { path in
-                    path.move(to: CGPoint(x: 41, y: 12)); path.addLine(to: CGPoint(x: 41, y: 40))
-                    path.addCurve(to: CGPoint(x: 27, y: 54), control1: CGPoint(x: 41, y: 48.84), control2: CGPoint(x: 35.84, y: 54))
-                    path.addCurve(to: CGPoint(x: 13, y: 40), control1: CGPoint(x: 18.16, y: 54), control2: CGPoint(x: 13, y: 48.84))
-                    path.addCurve(to: CGPoint(x: 27, y: 26), control1: CGPoint(x: 13, y: 31.16), control2: CGPoint(x: 18.16, y: 26))
-                    path.addLine(to: CGPoint(x: 41, y: 26))
-                }.stroke(style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
-                Path { path in path.move(to: CGPoint(x: 52, y: 12)); path.addLine(to: CGPoint(x: 49, y: 20)) }.stroke(style: StrokeStyle(lineWidth: 5, lineCap: .round))
-            }.scaleEffect(scale, anchor: .topLeading)
-        }.frame(width: 52, height: 52).accessibilityLabel("Derivative")
+        Image(nsImage: Self.image).resizable().interpolation(.high).frame(width: 52, height: 52).accessibilityLabel("Derivative")
     }
 }
 struct HomeView: View {

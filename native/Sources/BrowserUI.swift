@@ -257,7 +257,7 @@ import QuartzCore
             if panel.superview != root { root.addSubview(panel, positioned: .above, relativeTo: scrim) }
             let width = min(overlayKind == "recent" ? 460.0 : 780.0, bounds.width-48)
             let height = min(overlayKind == "recent" ? Double(model.recentIDs.count)*54+60 : 620, bounds.height-80)
-            panel.frame = NSRect(x: (bounds.width-width)/2, y: max(40, (bounds.height-height)/2), width: width, height: height)
+            panel.frame = overlayKind == "welcome" ? bounds : NSRect(x: (bounds.width-width)/2, y: max(40, (bounds.height-height)/2), width: width, height: height)
         }
         splitDivider.isHidden = model.splitIDs.count != 2
         if !splitDivider.isHidden {
