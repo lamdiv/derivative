@@ -48,13 +48,12 @@ struct SettingsView: View {
                 ForEach(visibleSections, id: \.title) { section in
                     let selected = model.settingsSection == section.title
                     Button { model.settingsSection = section.title } label: {
-                        HStack(spacing: 9) {
-                            Image(systemName: section.icon).font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(selected ? .white : model.accent)
-                                .frame(width: 22, height: 22).background(selected ? model.accent : model.accent.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
-                            Text(section.title).font(.system(size: 12, weight: selected ? .semibold : .regular))
+                        HStack(spacing: 10) {
+                            Image(systemName: section.icon).font(.system(size: 13))
+                                .foregroundStyle(selected ? model.accent : Color.secondary).frame(width: 20)
+                            Text(section.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
                             Spacer(minLength: 0)
-                        }.padding(.horizontal, 6).padding(.vertical, 5).frame(maxWidth: .infinity, alignment: .leading)
+                        }.padding(.horizontal, 9).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
                             .background(selected ? model.wash : .clear, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
                     }.accessibilityLabel(section.title+" settings").accessibilityValue(selected ? "Selected" : "")
                 }
@@ -87,23 +86,22 @@ struct SettingsView: View {
                 }.scrollIndicators(.automatic).id(model.settingsSection)
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .buttonStyle(SidebarImmediateButtonStyle()).foregroundStyle(model.ink)
+            .buttonStyle(SidebarImmediateButtonStyle()).foregroundStyle(model.ink).tint(model.accent)
             .derivativeGlass(model, radius: 20, kind: .panel, elevated: true)
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             .preferredColorScheme(model.dark ? .dark : .light).onExitCommand { model.send("overlay.close") }
     }
     /// One settings row: an icon tile, a title with a one-line hint, and the control on the right.
     private func row<Control: View>(_ icon: String, _ title: String, hint: String? = nil, @ViewBuilder control: () -> Control) -> some View {
-        HStack(spacing: 11) {
-            Image(systemName: icon).font(.system(size: 11, weight: .semibold)).foregroundStyle(model.accent)
-                .frame(width: 26, height: 26).background(model.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12, weight: .medium))
-                if let hint { Text(hint).font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+        HStack(alignment: .center, spacing: 12) {
+            Image(systemName: icon).font(.system(size: 14)).foregroundStyle(.secondary).frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 13))
+                if let hint { Text(hint).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
-            Spacer(minLength: 12)
+            Spacer(minLength: 16)
             control()
-        }.padding(.vertical, 2)
+        }
     }
     /// A preference choice: segmented for a few short options, a menu otherwise.
     private func option(_ icon: String, _ title: String, hint: String? = nil, key: String, value: String, options: [(String, String)]) -> some View {
@@ -120,15 +118,16 @@ struct SettingsView: View {
     }
     private func heading(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 20, weight: .semibold))
-            Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(title).font(.system(size: 22, weight: .bold))
+            Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title).font(.system(size: 13, weight: .semibold))
             content()
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).derivativeGlass(model, radius: 14, kind: .control)
+        }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { Rectangle().fill(model.ink.opacity(0.08)).frame(height: 1) }
     }
 
     private var appearance: some View {

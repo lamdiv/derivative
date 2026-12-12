@@ -127,8 +127,8 @@ struct ImportSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Import").font(.system(size: 20, weight: .semibold))
-                Text("Bring your bookmarks and history over from another browser on this Mac.").font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("Import").font(.system(size: 22, weight: .bold))
+                Text("Bring your bookmarks and history over from another browser on this Mac.").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             card("Choose a browser") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
@@ -162,12 +162,10 @@ struct ImportSettingsView: View {
                 row("bookmark", "Bookmarks", hint: "Added as pinned tabs in folders. Your Favorites stay as they are.") {
                     Toggle("Bookmarks", isOn: $importer.bookmarks).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(model.accent)
                 }
-                Divider().opacity(0.25)
                 row("clock.arrow.circlepath", "Browsing history", hint: "The 2,000 most recent pages, searchable from ⌘T.") {
                     Toggle("Browsing history", isOn: $importer.history).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(model.accent)
                         .disabled(importer.source?.supportsHistory != true)
                 }
-                Divider().opacity(0.25)
                 row("square.stack", "Add to Space", hint: "Where the bookmarks land.") {
                     Picker("Destination Space", selection: $importer.spaceID) {
                         ForEach(model.store.state.spaces.filter { $0.id != privateSpaceID }) { space in Text(space.name).tag(space.id) }
@@ -215,17 +213,17 @@ struct ImportSettingsView: View {
         .onChange(of: importer.history) { _, _ in importer.reset() }
     }
     private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text(title).font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 16) {
+            Text(title).font(.system(size: 13, weight: .semibold))
             content()
-        }.importCard(model)
+        }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { Rectangle().fill(model.ink.opacity(0.08)).frame(height: 1) }
     }
     private func row<Control: View>(_ icon: String, _ title: String, hint: String, @ViewBuilder control: () -> Control) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 13, weight: .medium)).foregroundStyle(model.accent)
-                .frame(width: 28, height: 28).background(model.wash, in: RoundedRectangle(cornerRadius: 8))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 13, weight: .medium))
+            Image(systemName: icon).font(.system(size: 14)).foregroundStyle(.secondary).frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.system(size: 13))
                 Text(hint).font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 10)
@@ -240,7 +238,7 @@ struct ImportSettingsView: View {
         HStack(spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
                 if let icon { Image(nsImage: icon).resizable().frame(width: 30, height: 30) }
-                else { Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(model.accent).frame(width: 30, height: 30).background(model.wash, in: RoundedRectangle(cornerRadius: 8)) }
+                else { Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 30, height: 30) }
                 if locked { Image(systemName: "lock.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.white).padding(3).background(Circle().fill(model.accent)).offset(x: 4, y: 4) }
             }
             VStack(alignment: .leading, spacing: 2) {
@@ -251,7 +249,7 @@ struct ImportSettingsView: View {
             if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(model.accent) }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? model.accent.opacity(model.dark ? 0.18 : 0.12) : model.wash.opacity(0.6), in: RoundedRectangle(cornerRadius: 12))
+        .background(selected ? model.accent.opacity(model.dark ? 0.16 : 0.10) : model.ink.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
         .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? model.accent.opacity(0.8) : .clear, lineWidth: 1.5))
         .contentShape(RoundedRectangle(cornerRadius: 12))
     }

@@ -82,14 +82,8 @@ struct PasswordImportCard: View {
     private var space: BrowserSpace { model.store.state.spaces.first { $0.id == destination } ?? model.store.space }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 10) {
-                Image(systemName: "key").font(.system(size: 18)).foregroundStyle(model.accent).frame(width: 34, height: 34).background(model.wash, in: RoundedRectangle(cornerRadius: 10))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Your passwords, at home").font(.system(size: 13, weight: .semibold))
-                    Text("Import a password CSV into " + space.name + ".").font(.system(size: 11)).foregroundStyle(.secondary)
-                }
-            }
-            Text("Export passwords from your old browser, then choose that CSV here. Your passwords stay in encrypted local storage, separate for each Space.")
+            Text("Passwords").font(.system(size: 13, weight: .semibold))
+            Text("Export passwords from your old browser as a CSV, then choose it here. They're saved encrypted on this Mac, in " + space.name + " only.")
                 .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             if importer.busy {
                 HStack(spacing: 9) { ProgressView().controlSize(.small); Text("Bringing passwords into " + importer.spaceName + "…").font(.system(size: 11)) }.accessibilityIdentifier("password-import-progress")
@@ -128,7 +122,8 @@ struct PasswordImportCard: View {
             }
             Text("Exported CSV files contain readable passwords. Remove the file after checking the import. Passkeys aren't included.")
                 .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).derivativeGlass(model, radius: 14, kind: .control)
+        }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
+            .overlay(alignment: .top) { Rectangle().fill(model.ink.opacity(0.08)).frame(height: 1) }
     }
 }
 @_cdecl("DerivativePasswordImportResult") @MainActor func passwordImportResult(_ token: UnsafePointer<CChar>, _ json: UnsafePointer<CChar>) {
