@@ -57,8 +57,8 @@ struct WelcomeView: View {
         VStack(spacing: 30) {
             Spacer()
             // The Dusk app icon, rising in.
-            Image(nsImage: NativeBrand.image).resizable().interpolation(.high).frame(width: 148, height: 148)
-                .shadow(color: palette.accent.opacity(0.7), radius: 44)
+            DuskMark().frame(width: 230, height: 230).frame(width: 150, height: 150)
+                .shadow(color: palette.accent.opacity(0.9), radius: 36)
                 .scaleEffect(drawn ? 1 : 0.82).opacity(drawn ? 1 : 0)
                 .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.7).delay(0.15)) { drawn = true } }
             VStack(spacing: 14) {
@@ -330,5 +330,31 @@ extension BrowserController {
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { WelcomeSound.shared.stop() }
         NSAnimationContext.runAnimationGroup({ context in context.duration = 0.45; panel?.animator().alphaValue = 0 },
             completionHandler: { MainActor.assumeIsolated { self.closeOverlay() } })
+    }
+}
+
+/// The d′ from the Dusk app icon on its own, without the tile, drawn from
+/// assets/icon.svg so it stays sharp at any size.
+struct DuskMark: View {
+    var body: some View {
+        GeometryReader { geometry in
+            let side = min(geometry.size.width, geometry.size.height)
+            // The icon's own placement: translate(512 512) scale(0.9) translate(-495 -508).
+            let scale = side / 1024 * 0.9
+            let map = { (x: CGFloat, y: CGFloat) in CGPoint(x: side / 2 + (x - 495) * scale, y: side / 2 + (y - 508) * scale) }
+            let body = Path { path in
+                path.move(to: map(620, 220)); path.addLine(to: map(620, 620))
+                path.addArc(center: map(445, 620), radius: 175 * scale, startAngle: .degrees(0), endAngle: .degrees(270), clockwise: false)
+            }
+            let tick = Path { path in path.move(to: map(748, 228)); path.addLine(to: map(718, 322)) }
+            let fold = Path { path in path.move(to: map(445, 445)); path.addCurve(to: map(616, 546), control1: map(530, 445), control2: map(588, 488)) }
+            let main = LinearGradient(colors: [.white, Color(red: 0.918, green: 0.875, blue: 1)], startPoint: UnitPoint(x: map(560, 220).x / side, y: map(560, 220).y / side), endPoint: UnitPoint(x: map(330, 800).x / side, y: map(330, 800).y / side))
+            let blush = LinearGradient(colors: [Color(red: 1, green: 0.98, blue: 0.992), Color(red: 1, green: 0.784, blue: 0.886)], startPoint: UnitPoint(x: map(445, 445).x / side, y: map(445, 445).y / side), endPoint: UnitPoint(x: map(620, 560).x / side, y: map(620, 560).y / side))
+            ZStack {
+                body.stroke(main, style: StrokeStyle(lineWidth: 104 * scale, lineCap: .round, lineJoin: .round))
+                tick.stroke(main, style: StrokeStyle(lineWidth: 64.48 * scale, lineCap: .round))
+                fold.stroke(blush, style: StrokeStyle(lineWidth: 104 * scale, lineCap: .round))
+            }.frame(width: side, height: side)
+        }.aspectRatio(1, contentMode: .fit).accessibilityLabel("Derivative")
     }
 }
