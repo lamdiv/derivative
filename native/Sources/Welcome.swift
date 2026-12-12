@@ -10,7 +10,6 @@ struct WelcomeView: View {
     @State private var importing = false
     @State private var isDefault = DefaultBrowser.isCurrent
     @State private var askingDefault = false
-    @State private var drawn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     init(model: BrowserModel) { self.model = model; self.importer = model.browserImport }
     private let steps = 5
@@ -53,24 +52,7 @@ struct WelcomeView: View {
 
     // MARK: Steps
 
-    private var hello: some View {
-        VStack(spacing: 30) {
-            Spacer()
-            // The Dusk app icon, rising in.
-            DuskMark().frame(width: 230, height: 230).frame(width: 150, height: 150)
-                .shadow(color: palette.accent.opacity(0.9), radius: 36)
-                .scaleEffect(drawn ? 1 : 0.82).opacity(drawn ? 1 : 0)
-                .onAppear { withAnimation(reduceMotion ? nil : .spring(response: 0.9, dampingFraction: 0.7).delay(0.15)) { drawn = true } }
-            VStack(spacing: 14) {
-                Text("Welcome to Derivative").font(.system(size: 56, weight: .bold, design: .rounded)).tracking(-1.5)
-                    .multilineTextAlignment(.center)
-                Text("The browser that tidies up after you.").font(.system(size: 20, weight: .medium)).opacity(0.7)
-            }
-            .opacity(drawn ? 1 : 0).offset(y: drawn ? 0 : 12)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.8).delay(0.5), value: drawn)
-            Spacer(); Spacer()
-        }
-    }
+    private var hello: some View { WelcomeIntro(palette: palette, still: reduceMotion) }
 
     private var color: some View {
         VStack(spacing: 34) {
@@ -336,6 +318,8 @@ extension BrowserController {
 /// The d′ from the Dusk app icon on its own, without the tile, drawn from
 /// assets/icon.svg so it stays sharp at any size.
 struct DuskMark: View {
+    /// 0 draws nothing, 1 the whole mark: the stem and bowl first, then the fold, then the prime.
+    var progress: CGFloat = 1
     var body: some View {
         GeometryReader { geometry in
             let side = min(geometry.size.width, geometry.size.height)
@@ -351,10 +335,124 @@ struct DuskMark: View {
             let main = LinearGradient(colors: [.white, Color(red: 0.918, green: 0.875, blue: 1)], startPoint: UnitPoint(x: map(560, 220).x / side, y: map(560, 220).y / side), endPoint: UnitPoint(x: map(330, 800).x / side, y: map(330, 800).y / side))
             let blush = LinearGradient(colors: [Color(red: 1, green: 0.98, blue: 0.992), Color(red: 1, green: 0.784, blue: 0.886)], startPoint: UnitPoint(x: map(445, 445).x / side, y: map(445, 445).y / side), endPoint: UnitPoint(x: map(620, 560).x / side, y: map(620, 560).y / side))
             ZStack {
-                body.stroke(main, style: StrokeStyle(lineWidth: 104 * scale, lineCap: .round, lineJoin: .round))
-                tick.stroke(main, style: StrokeStyle(lineWidth: 64.48 * scale, lineCap: .round))
-                fold.stroke(blush, style: StrokeStyle(lineWidth: 104 * scale, lineCap: .round))
+                body.trim(from: 0, to: min(1, progress / 0.7)).stroke(main, style: StrokeStyle(lineWidth: 104 * scale, lineCap: .round, lineJoin: .round))
+                tick.trim(from: 0, to: max(0, min(1, (progress - 0.8) / 0.2))).stroke(main, style: StrokeStyle(lineWidth: 64.48 * scale, lineCap: .round))
+                fold.trim(from: 0, to: max(0, min(1, (progress - 0.6) / 0.25))).stroke(blush, style: StrokeStyle(lineWidth: 104 * scale, lineCap: .round))
             }.frame(width: side, height: side)
         }.aspectRatio(1, contentMode: .fit).accessibilityLabel("Derivative")
+    }
+}
+
+/// The opening: calculus drifts in the dark, a curve is plotted while its
+/// tangent (its derivative) slides along it, and then the curve gathers itself
+/// into the d′, whose prime is the derivative mark.
+struct WelcomeIntro: View {
+    let palette: SpacePalette
+    let still: Bool
+    @State private var start = Date()
+    private static func ease(_ x: Double) -> Double { let v = min(1, max(0, x)); return v * v * (3 - 2 * v) }
+    private static func span(_ e: Double, _ from: Double, _ to: Double) -> Double { ease((e - from) / (to - from)) }
+    var body: some View {
+        TimelineView(.animation(paused: still)) { timeline in
+            let t = timeline.date.timeIntervalSinceReferenceDate
+            let e = still ? 10 : timeline.date.timeIntervalSince(start)
+            ZStack {
+                WelcomeMath(time: t, appear: Self.span(e, 0, 1.2))
+                VStack(spacing: 30) {
+                    Spacer()
+                    ZStack {
+                        WelcomeGraph(elapsed: e, accent: palette.glow)
+                            .frame(width: 460, height: 230)
+                            .opacity(1 - Self.span(e, 2.3, 2.9))
+                            .scaleEffect(1 - 0.45 * Self.span(e, 2.3, 2.9))
+                            .blur(radius: 8 * Self.span(e, 2.4, 2.9))
+                        DuskMark(progress: Self.span(e, 2.45, 3.6))
+                            .frame(width: 230, height: 230)
+                            .shadow(color: palette.accent.opacity(0.9 * Self.span(e, 3.0, 3.8)), radius: 36)
+                            .scaleEffect(0.9 + 0.1 * Self.span(e, 2.45, 3.8))
+                    }.frame(width: 460, height: 230)
+                    VStack(spacing: 14) {
+                        Text("Welcome to Derivative").font(.system(size: 56, weight: .bold, design: .rounded)).tracking(-1.5)
+                            .multilineTextAlignment(.center)
+                            .opacity(Self.span(e, 3.4, 4.1)).offset(y: 14 * (1 - Self.span(e, 3.4, 4.1)))
+                        Text("The browser that tidies up after you.").font(.system(size: 20, weight: .medium))
+                            .opacity(0.7 * Self.span(e, 3.8, 4.6)).offset(y: 10 * (1 - Self.span(e, 3.8, 4.6)))
+                    }
+                    Spacer(); Spacer()
+                }
+            }
+        }
+        .onAppear { start = Date() }
+    }
+}
+
+/// Formulas drifting slowly through the background, like notes on a chalkboard.
+struct WelcomeMath: View {
+    let time: Double
+    let appear: Double
+    private static let notes: [(String, CGFloat, CGFloat, CGFloat, Double)] = [
+        ("f′(x) = lim  f(x+h) − f(x)", 0.10, 0.16, 22, 0.0), ("h→0         h", 0.13, 0.205, 13, 0.0),
+        ("d/dx eˣ = eˣ", 0.78, 0.12, 26, 1.1), ("∫ f′(x) dx = f(x) + C", 0.70, 0.86, 22, 2.3),
+        ("Δy / Δx", 0.18, 0.72, 30, 3.1), ("∂f / ∂x", 0.88, 0.48, 24, 4.0),
+        ("d/dx sin x = cos x", 0.24, 0.90, 18, 5.2), ("x²  ↦  2x", 0.08, 0.46, 26, 6.1),
+        ("dy/dx", 0.60, 0.07, 20, 7.4), ("∇f", 0.93, 0.78, 28, 8.2), ("π", 0.44, 0.94, 22, 9.0), ("∞", 0.36, 0.10, 26, 9.7)
+    ]
+    var body: some View {
+        GeometryReader { geometry in
+            ForEach(Array(Self.notes.enumerated()), id: \.offset) { index, note in
+                Text(note.0).font(.system(size: note.3, weight: .regular, design: .serif)).italic()
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                    .opacity((0.16 + 0.08 * sin(time * 0.4 + note.4)) * appear)
+                    .position(x: geometry.size.width * note.1 + 14 * sin(time * 0.12 + note.4),
+                              y: geometry.size.height * note.2 + 10 * cos(time * 0.1 + note.4 * 1.3))
+            }
+        }.allowsHitTesting(false)
+    }
+}
+
+/// A function being plotted on faint axes, with its tangent riding along.
+struct WelcomeGraph: View {
+    let elapsed: Double
+    let accent: Color
+    private func f(_ x: Double) -> Double { sin(x) * 0.8 + 0.25 * sin(2.2 * x + 0.6) }
+    private func slope(_ x: Double) -> Double { cos(x) * 0.8 + 0.55 * cos(2.2 * x + 0.6) }
+    var body: some View {
+        Canvas { context, size in
+            func ease(_ v: Double) -> Double { let v = min(1, max(0, v)); return v * v * (3 - 2 * v) }
+            let grid = ease(elapsed / 0.7), plot = ease((elapsed - 0.2) / 1.2), ride = ease((elapsed - 0.7) / 1.6)
+            let range = (-Double.pi * 1.1, Double.pi * 1.1)
+            let sx = Double(size.width) / (range.1 - range.0), sy = Double(size.height) * 0.36
+            func point(_ x: Double) -> CGPoint { CGPoint(x: (x - range.0) * sx, y: Double(size.height) / 2 - f(x) * sy) }
+            // Axes and a few ticks.
+            var axes = Path()
+            axes.move(to: CGPoint(x: 0, y: size.height / 2)); axes.addLine(to: CGPoint(x: size.width * grid, y: size.height / 2))
+            axes.move(to: CGPoint(x: size.width / 2, y: size.height)); axes.addLine(to: CGPoint(x: size.width / 2, y: size.height * (1 - grid)))
+            context.stroke(axes, with: .color(.white.opacity(0.22)), lineWidth: 1)
+            for i in 1..<8 {
+                let x = size.width * CGFloat(i) / 8
+                context.stroke(Path { $0.move(to: CGPoint(x: x, y: size.height / 2 - 4)); $0.addLine(to: CGPoint(x: x, y: size.height / 2 + 4)) },
+                               with: .color(.white.opacity(0.22 * grid)), lineWidth: 1)
+            }
+            // The curve, drawn left to right.
+            var curve = Path(); let steps = 160
+            for i in 0...Int(Double(steps) * plot) {
+                let x = range.0 + (range.1 - range.0) * Double(i) / Double(steps)
+                if i == 0 { curve.move(to: point(x)) } else { curve.addLine(to: point(x)) }
+            }
+            context.stroke(curve, with: .color(.white.opacity(0.9)), style: StrokeStyle(lineWidth: 3.5, lineCap: .round, lineJoin: .round))
+            // The tangent: its slope is the derivative at that point.
+            guard ride > 0 else { return }
+            let x = range.0 + 0.6 + (range.1 - range.0 - 1.2) * ride
+            let p = point(x), m = slope(x) * sy / sx, half = 70.0, length = sqrt(1 + m * m)
+            let dx = half / length, dy = half * m / length
+            var tangent = Path()
+            tangent.move(to: CGPoint(x: p.x - dx, y: p.y + dy)); tangent.addLine(to: CGPoint(x: p.x + dx, y: p.y - dy))
+            context.stroke(tangent, with: .color(accent.opacity(0.95)), style: StrokeStyle(lineWidth: 2.5, lineCap: .round))
+            context.fill(Path(ellipseIn: CGRect(x: p.x - 6, y: p.y - 6, width: 12, height: 12)), with: .color(.white))
+            context.fill(Path(ellipseIn: CGRect(x: p.x - 11, y: p.y - 11, width: 22, height: 22)), with: .color(accent.opacity(0.3)))
+            context.draw(Text("f′(x) = \(String(format: "%+.2f", slope(x)))").font(.system(size: 14, weight: .medium, design: .serif)).italic().foregroundStyle(.white.opacity(0.85)),
+                         at: CGPoint(x: p.x + 16, y: p.y - 26), anchor: .leading)
+        }
     }
 }
