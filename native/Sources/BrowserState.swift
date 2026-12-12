@@ -233,6 +233,8 @@ extension SavedBrowserState {
 @MainActor final class BrowserStore: ObservableObject {
     @Published var state: SavedBrowserState
     var isPrivate: Bool { state.activeSpaceId == privateSpaceID }
+    /// No saved state was found: a brand-new install (shows the welcome).
+    private(set) var isFirstLaunch = false
     let file: URL
     private let writes = DispatchQueue(label: "app.derivative.native.metadata")
     private var pending: DispatchWorkItem?
@@ -255,7 +257,7 @@ extension SavedBrowserState {
             saved.sanitize()
             if !saved.preferences.restoreSession { saved.tabs = []; saved.activeTabId = nil; saved.closedTabs = nil; saved.split = nil }
             state = saved
-        } else { state = SavedBrowserState(); state.sanitize() }
+        } else { state = SavedBrowserState(); state.sanitize(); isFirstLaunch = !FileManager.default.fileExists(atPath: file.path) }
     }
     func persist() {
         pending?.cancel()

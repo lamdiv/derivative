@@ -18,6 +18,7 @@ let browserCommands: [(id: String, title: String, aliases: [String])] = [
     ("command.archive", "Show archived tabs", ["archive", "archived"]),
     ("tabs.clear", "Clear Today tabs", ["close tabs", "clean up"]),
     ("split.close", "Separate split view", ["unsplit", "close split"]),
+    ("welcome", "Show welcome tour", ["welcome", "tour", "onboarding", "getting started"]),
     ("sidebar.toggle", "Toggle sidebar", ["hide sidebar", "show sidebar"]),
     ("passwords", "Open passwords", ["password", "keychain"]),
     ("settings", "Open settings", ["preferences", "settings"]),

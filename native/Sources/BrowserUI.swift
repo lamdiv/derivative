@@ -220,6 +220,7 @@ import QuartzCore
         if let path = ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] {
             testDriver = NativeTestDriver(directory: URL(fileURLWithPath: path), controller: self)
         }
+        if shouldWelcome { DispatchQueue.main.async { [weak self] in self?.showWelcome() } }
     }
     func layout() {
         let bounds = root.bounds

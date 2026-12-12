@@ -38,6 +38,7 @@ struct BrowserDownload: Identifiable {
     @Published var downloadsExpanded = false
     @Published var peekTitle = ""
     @Published var permissionsRevision = 0
+    @Published var welcomeStep = 0
     @Published var blockedPopups = 0
     var privatePermissions: [String: String] = [:]
     var hoverLink = ""

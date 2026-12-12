@@ -289,6 +289,8 @@ import SwiftUI
         case "command.pin": pinActiveTab()
         case "command.find": showFind()
         case "devtools.open": DerivativeShowDevTools()
+        case "welcome": showWelcome()
+        case "welcome.done": finishWelcome()
         // While a popover is open the page must not keep receiving mouse moves
         // (the key window forwards them to its first responder, the page).
         case "page.blur": window.makeFirstResponder(nil); model.hoverLink = ""; model.linkStatusText = ""; layoutLinkStatus()
