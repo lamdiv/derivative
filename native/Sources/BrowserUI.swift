@@ -75,6 +75,7 @@ import QuartzCore
     var linkStatus: LinkStatusHost!
     var linkStatusWork: DispatchWorkItem?
     var peekPrewarm: BrowserTab?
+    var settingsWindow: NSWindow?
     var peekPrewarmWork: DispatchWorkItem?
     var linkStatusLastShown = Date.distantPast
     var zoomDismiss: DispatchWorkItem?
@@ -430,7 +431,10 @@ import QuartzCore
     }
     @objc func newSearch() { showSearch(edit: false) }
     @objc func editSearch() { showSearch(edit: true) }
-    @objc func closeActiveTab() { if let id = store.state.activeTabId { closeTab(id) } }
+    @objc func closeActiveTab() {
+        if let settingsWindow, NSApp.keyWindow === settingsWindow { settingsWindow.close(); return }
+        if let id = store.state.activeTabId { closeTab(id) }
+    }
     @objc func pinActiveTab() { if let id = store.state.activeTabId { model.pin(id) } }
     @objc func reload() { DerivativeReload() }
     @objc func back() { DerivativeBack() }

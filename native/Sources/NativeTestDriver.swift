@@ -140,7 +140,8 @@ import Foundation
             case "closeFind": controller.hideFind()
             case "capture":
                 // Render the native chrome (not webpage pixels) to a PNG for visual review.
-                let view: NSView = command["target"] as? String == "sidebar" ? controller.sidebarContent : controller.root
+                let target = command["target"] as? String
+                let view: NSView = target == "sidebar" ? controller.sidebarContent : target == "settings" ? (controller.settingsWindow?.contentView ?? controller.root) : controller.root
                 if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                     view.cacheDisplay(in: view.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: command["path"] as? String ?? "/dev/null"))

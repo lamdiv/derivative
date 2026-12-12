@@ -130,17 +130,38 @@ import SwiftUI
         window.appearance = theme == "system" ? nil : NSAppearance(named: theme == "dark" ? .darkAqua : .aqua)
         model.dark = window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         window.backgroundColor = NSColor(model.surface)
+        settingsWindow?.appearance = window.appearance; settingsWindow?.backgroundColor = NSColor(model.surface)
     }
     func closeOverlay(focus: Bool = true) {
         model.siteControlsOpen = false
+        if settingsWindow?.isVisible == true { settingsWindow?.close() }
         auxiliaryPanel?.removeFromSuperview(); auxiliaryPanel = nil; overlayKind = ""; model.recentIDs = []
         closeSearch(focus: focus)
     }
+    /// Settings live in their own window with icon tabs across the top, like Arc.
     @objc func settings() {
-        closeOverlay(focus: false)
-        let panel = NSHostingView(rootView: SettingsView(model: model)); panel.safeAreaRegions = []; panel.sizingOptions = []
-        auxiliaryPanel = panel; overlayKind = "settings"; hideWork?.cancel(); layout(); animateIn(panel)
-        window.makeFirstResponder(panel)
+        if settingsWindow?.isVisible != true { closeOverlay(focus: false) }
+        let settingsWindow = self.settingsWindow ?? makeSettingsWindow()
+        self.settingsWindow = settingsWindow
+        settingsWindow.appearance = window.appearance
+        if !settingsWindow.isVisible { settingsWindow.center() }
+        overlayKind = "settings"
+        settingsWindow.makeKeyAndOrderFront(nil)
+    }
+    private func makeSettingsWindow() -> NSWindow {
+        let host = NSHostingController(rootView: SettingsView(model: model))
+        host.sizingOptions = []
+        let settings = NSWindow(contentViewController: host)
+        settings.styleMask = [.titled, .closable, .miniaturizable, .fullSizeContentView]
+        settings.titlebarAppearsTransparent = true; settings.titleVisibility = .hidden
+        settings.isMovableByWindowBackground = true
+        settings.setContentSize(NSSize(width: 760, height: 620)); settings.isReleasedWhenClosed = false
+        settings.backgroundColor = NSColor(model.surface)
+        settings.title = "Settings"; settings.tabbingMode = .disallowed
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: settings, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { guard let self else { return }; if self.overlayKind == "settings" { self.overlayKind = "" }; self.window.makeKeyAndOrderFront(nil) }
+        }
+        return settings
     }
     @objc func about() { model.settingsSection = "About"; settings() }
     @objc func reopenTab() {

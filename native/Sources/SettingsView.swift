@@ -32,63 +32,42 @@ struct SettingsView: View {
         return sections.filter { $0.title.localizedCaseInsensitiveContains(q) || $0.keywords.localizedCaseInsensitiveContains(q) }
     }
     var body: some View {
-        HStack(spacing: 0) {
-            // Sidebar navigation, like System Settings.
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 8) {
-                    NativeBrand().scaleEffect(0.42).frame(width: 26, height: 26).foregroundStyle(model.accent)
-                    Text("Settings").font(.system(size: 15, weight: .semibold))
-                }.padding(.horizontal, 6).padding(.bottom, 10)
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.secondary)
-                    TextField("Search", text: $query).textFieldStyle(.plain).font(.system(size: 12))
-                        .onSubmit { if let first = visibleSections.first { model.settingsSection = first.title } }
-                        .accessibilityLabel("Search settings")
-                }.padding(.horizontal, 9).padding(.vertical, 7).background(model.wash.opacity(0.6), in: RoundedRectangle(cornerRadius: 8)).padding(.bottom, 8)
-                ForEach(visibleSections, id: \.title) { section in
+        VStack(spacing: 0) {
+            // Icon tabs across the top, like Arc's and Safari's settings windows.
+            HStack(spacing: 2) {
+                ForEach(sections, id: \.title) { section in
                     let selected = model.settingsSection == section.title
                     Button { model.settingsSection = section.title } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: section.icon).font(.system(size: 13))
-                                .foregroundStyle(selected ? model.accent : Color.secondary).frame(width: 20)
-                            Text(section.title).font(.system(size: 13, weight: selected ? .semibold : .regular))
-                            Spacer(minLength: 0)
-                        }.padding(.horizontal, 9).padding(.vertical, 7).frame(maxWidth: .infinity, alignment: .leading)
-                            .background(selected ? model.wash : .clear, in: RoundedRectangle(cornerRadius: 8)).contentShape(Rectangle())
+                        VStack(spacing: 4) {
+                            Image(systemName: section.icon).font(.system(size: 19)).frame(height: 24)
+                            Text(section.title).font(.system(size: 11, weight: selected ? .semibold : .regular))
+                        }
+                        .foregroundStyle(selected ? model.accent : model.ink.opacity(0.75))
+                        .padding(.horizontal, 10).padding(.vertical, 7).frame(minWidth: 68)
+                        .background(selected ? model.ink.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                        .contentShape(RoundedRectangle(cornerRadius: 9))
                     }.accessibilityLabel(section.title+" settings").accessibilityValue(selected ? "Selected" : "")
                 }
-                if visibleSections.isEmpty { Text("No matches").font(.system(size: 11)).foregroundStyle(.secondary).padding(8) }
-                Spacer(minLength: 0)
-            }.padding(14).frame(width: 196).frame(maxHeight: .infinity, alignment: .top)
-                .background(model.wash.opacity(0.35))
-            Divider().opacity(0.3)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Spacer()
-                    Button { model.send("overlay.close") } label: {
-                        Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 26, height: 26).background(model.wash, in: Circle())
-                    }.accessibilityLabel("Close settings").help("Close (Esc)")
-                }.padding(.top, 14).padding(.horizontal, 16)
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        switch model.settingsSection {
-                        case "Import": ImportSettingsView(model: model)
-                        case "Appearance": appearance
-                        case "Spaces": spaces
-                        case "Tabs": tabs
-                        case "Privacy": privacy
-                        case "Downloads": downloads
-                        case "Shortcuts": shortcuts
-                        case "About": about
-                        default: general
-                        }
-                    }.padding(.horizontal, 26).padding(.bottom, 24).frame(maxWidth: .infinity, alignment: .leading)
-                }.scrollIndicators(.automatic).id(model.settingsSection)
-            }
-        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            }.padding(.top, 30).padding(.bottom, 10).frame(maxWidth: .infinity)
+            Rectangle().fill(model.ink.opacity(0.08)).frame(height: 1)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    switch model.settingsSection {
+                    case "Import": ImportSettingsView(model: model)
+                    case "Appearance": appearance
+                    case "Spaces": spaces
+                    case "Tabs": tabs
+                    case "Privacy": privacy
+                    case "Downloads": downloads
+                    case "Shortcuts": shortcuts
+                    case "About": about
+                    default: general
+                    }
+                }.padding(.horizontal, 40).padding(.vertical, 28).frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity)
+            }.scrollIndicators(.automatic).id(model.settingsSection)
+        }.frame(minWidth: 720, maxWidth: .infinity, minHeight: 520, maxHeight: .infinity, alignment: .top)
             .buttonStyle(SidebarImmediateButtonStyle()).foregroundStyle(model.ink).tint(model.accent)
-            .derivativeGlass(model, radius: 20, kind: .panel, elevated: true)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .background(model.surface).ignoresSafeArea()
             .preferredColorScheme(model.dark ? .dark : .light).onExitCommand { model.send("overlay.close") }
     }
     /// One settings row: an icon tile, a title with a one-line hint, and the control on the right.
@@ -118,16 +97,18 @@ struct SettingsView: View {
     }
     private func heading(_ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(title).font(.system(size: 22, weight: .bold))
-            Text(detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            // The tab bar already names the page; keep only the one-line summary.
+            Text(detail).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
     private func group<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.system(size: 13, weight: .semibold))
-            content()
-        }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Rectangle().fill(model.ink.opacity(0.08)).frame(height: 1) }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
+            VStack(alignment: .leading, spacing: 16) { content() }
+                .padding(.horizontal, 18).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
+                .background(model.ink.opacity(model.dark ? 0.04 : 0.03), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(model.ink.opacity(0.10), lineWidth: 1))
+        }
     }
 
     private var appearance: some View {

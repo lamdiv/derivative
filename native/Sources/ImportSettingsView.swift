@@ -127,8 +127,7 @@ struct ImportSettingsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Import").font(.system(size: 22, weight: .bold))
-                Text("Bring your bookmarks and history over from another browser on this Mac.").font(.system(size: 12)).foregroundStyle(.secondary)
+                Text("Bring your bookmarks and history over from another browser on this Mac.").font(.system(size: 13)).foregroundStyle(.secondary)
             }
             card("Choose a browser") {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 10)], spacing: 10) {
@@ -213,11 +212,13 @@ struct ImportSettingsView: View {
         .onChange(of: importer.history) { _, _ in importer.reset() }
     }
     private func card<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title).font(.system(size: 13, weight: .semibold))
-            content()
-        }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Rectangle().fill(model.ink.opacity(0.08)).frame(height: 1) }
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(.leading, 4)
+            VStack(alignment: .leading, spacing: 16) { content() }
+                .padding(.horizontal, 18).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
+                .background(model.ink.opacity(model.dark ? 0.04 : 0.03), in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(model.ink.opacity(0.10), lineWidth: 1))
+        }
     }
     private func row<Control: View>(_ icon: String, _ title: String, hint: String, @ViewBuilder control: () -> Control) -> some View {
         HStack(spacing: 12) {

@@ -122,8 +122,9 @@ struct PasswordImportCard: View {
             }
             Text("Exported CSV files contain readable passwords. Remove the file after checking the import. Passkeys aren't included.")
                 .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.padding(.top, 18).frame(maxWidth: .infinity, alignment: .leading)
-            .overlay(alignment: .top) { Rectangle().fill(model.ink.opacity(0.08)).frame(height: 1) }
+        }.padding(.horizontal, 18).padding(.vertical, 16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(model.ink.opacity(model.dark ? 0.04 : 0.03), in: RoundedRectangle(cornerRadius: 12))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(model.ink.opacity(0.10), lineWidth: 1))
     }
 }
 @_cdecl("DerivativePasswordImportResult") @MainActor func passwordImportResult(_ token: UnsafePointer<CChar>, _ json: UnsafePointer<CChar>) {
