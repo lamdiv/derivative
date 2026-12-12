@@ -186,7 +186,8 @@ try {
   const second = await page('/two');
   await waitFor(async () => (await snapshot()).pageFrames.length === 2, 'Both native split panes must attach');
   s = await snapshot(); assert.deepEqual(s.splitIDs, ['one', 'two']);
-  assert.equal(await first.evaluate(() => document.visibilityState), 'visible'); assert.equal(await second.evaluate(() => document.visibilityState), 'visible');
+  // Chromium tells a page it became visible over IPC, a moment after its view attaches.
+  await waitFor(async () => await first.evaluate(() => document.visibilityState) === 'visible' && await second.evaluate(() => document.visibilityState) === 'visible', 'Both split panes must report visible');
   assert.equal(await first.evaluate(() => document.querySelector('textarea').value), 'Keep me');
   const widths = s.pageFrames.map(frame => frame.width).sort((a,b) => a-b); assert.ok(Math.abs(widths[0]-widths[1]) < 2);
   await send('split.ratio', { ratio: '0.65' });
