@@ -34,7 +34,8 @@ import SwiftUI
         // up quickly as a quiet sidebar button rather than a window.
         controller.updater.updateCheckInterval = 4 * 60 * 60
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            guard let self, self.controller.updater.canCheckForUpdates else { return }
+            // Respect "Check for updates automatically" being turned off.
+            guard let self, self.controller.updater.automaticallyChecksForUpdates, self.controller.updater.canCheckForUpdates else { return }
             self.controller.updater.checkForUpdatesInBackground()
         }
     }
