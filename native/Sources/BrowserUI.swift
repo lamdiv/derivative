@@ -296,6 +296,7 @@ import QuartzCore
         guard ready else { return }
         if !model.hoverLink.isEmpty || !model.linkStatusText.isEmpty { linkStatusWork?.cancel(); model.hoverLink = ""; model.linkStatusText = ""; layoutLinkStatus() }
         if peekTab != nil { closePeek(keep: false) }
+        if model.blockedPopups != 0 { model.blockedPopups = 0 }
         dismissZoomIndicator()
         model.siteControlsOpen = false
         if !preserveSearch || store.active == nil { closeOverlay(focus: false) }

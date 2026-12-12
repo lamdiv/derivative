@@ -98,6 +98,7 @@ import SwiftUI
     func closePrivate() {
         let ids = store.state.tabs.filter { $0.spaceId == privateSpaceID }.map(\.id)
         closedTabs.removeAll { $0.spaceId == privateSpaceID }
+        model.privatePermissions = [:]
         if model.splitIDs.contains(where: ids.contains) { model.splitIDs = [] }
         let fallback = store.state.spaces.first { $0.id != privateSpaceID }?.id ?? "personal"
         if store.state.activeSpaceId == privateSpaceID { selectSpace(fallback) }
@@ -267,6 +268,11 @@ import SwiftUI
         case "command.pin": pinActiveTab()
         case "command.find": showFind()
         case "devtools.open": DerivativeShowDevTools()
+        case "site.permission":
+            if let tab = store.active, let kind = values["kind"], let value = values["value"] { setSitePermission(space: tab.spaceId, url: model.address, kind: kind, value: value) }
+        case "site.permissions.reset":
+            if let space = values["space"], let origin = values["origin"] { resetSitePermissions(space: space, url: origin) }
+            else if let tab = store.active { resetSitePermissions(space: tab.spaceId, url: model.address) }
         case "command.reload": if let active = store.state.activeTabId { perform("tab.reload", ["id": active]) }
         case "command.downloads": closeOverlay(focus: false); model.downloadsExpanded = true
         case "command.archive": showSearch(edit: false, initialQuery: "archive ")

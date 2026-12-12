@@ -213,19 +213,55 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   CefRefPtr<CefJSDialogHandler> GetJSDialogHandler() override { return this; }
   CefRefPtr<CefFocusHandler> GetFocusHandler() override { return this; }
   CefRefPtr<CefPermissionHandler> GetPermissionHandler() override { return this; }
+  // Saved per-site choices (see SitePermissions.swift) answer without asking;
+  // otherwise one sheet asks, and the answer is remembered for this site.
+  struct Ask { std::vector<std::string> kinds; bool blocked = false, allAllowed = true; };
+  Ask Check(const CefString& origin, const std::vector<std::string>& kinds) {
+    Ask ask; const std::string site = origin.ToString();
+    for (const auto& kind : kinds) {
+      const int saved = DerivativeSitePermission(id_.c_str(), site.c_str(), kind.c_str());
+      if (saved == 2) ask.blocked = true;
+      if (saved != 1) ask.allAllowed = false;
+      if (saved == 0) ask.kinds.push_back(kind);
+    }
+    return ask;
+  }
+  void Remember(const CefString& origin, const std::vector<std::string>& kinds, bool allow) {
+    const std::string site = origin.ToString();
+    for (const auto& kind : kinds) DerivativeRememberSitePermission(id_.c_str(), site.c_str(), kind.c_str(), allow);
+  }
   bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString& origin, uint32_t permissions, CefRefPtr<CefMediaAccessCallback> callback) override {
     const uint32_t supported = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+    if (!IsWebsite(origin) || (permissions & ~supported)) { callback->Cancel(); return true; }
+    std::vector<std::string> kinds;
+    if (permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) kinds.push_back("camera");
+    if (permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) kinds.push_back("microphone");
+    const Ask ask = Check(origin, kinds);
+    if (ask.blocked) { callback->Continue(0); return true; }
+    if (ask.allAllowed) { callback->Continue(permissions); return true; }
     // Hidden tabs can't ask: the prompt would appear over a different site.
-    if (!IsWebsite(origin) || (permissions & ~supported) || host.window.attachedSheet || !Visible(id_)) { callback->Cancel(); return true; }
+    if (host.window.attachedSheet || !Visible(id_)) { callback->Cancel(); return true; }
     NSAlert* alert = [[NSAlert alloc] init]; alert.messageText = @"Website permission";
-    alert.informativeText = [NSString stringWithFormat:@"%s wants to use your %@.", origin.ToString().c_str(), (permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) ? ((permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) ? @"camera and microphone" : @"camera") : @"microphone"];
-    [alert addButtonWithTitle:@"Don't Allow"]; [alert addButtonWithTitle:@"Allow Once"];
-    [alert beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) { callback->Continue(response == NSAlertSecondButtonReturn ? permissions : 0); }];
+    alert.informativeText = [NSString stringWithFormat:@"%s wants to use your %@. Derivative will remember your choice for this site; change it any time from the site controls button.", origin.ToString().c_str(), (permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) ? ((permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) ? @"camera and microphone" : @"camera") : @"microphone"];
+    [alert addButtonWithTitle:@"Don't Allow"]; [alert addButtonWithTitle:@"Allow"];
+    CefRefPtr<BrowserClient> self(this); const auto asked = ask.kinds; const CefString site = origin;
+    [alert beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) {
+      const bool allow = response == NSAlertSecondButtonReturn;
+      self->Remember(site, asked, allow);
+      callback->Continue(allow ? permissions : 0);
+    }];
     return true;
   }
   bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString& origin, uint32_t permissions, CefRefPtr<CefPermissionPromptCallback> callback) override {
     const uint32_t supported = CEF_PERMISSION_TYPE_GEOLOCATION | CEF_PERMISSION_TYPE_NOTIFICATIONS | CEF_PERMISSION_TYPE_CLIPBOARD;
     if (!IsWebsite(origin) || (permissions & ~supported)) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
+    std::vector<std::string> kinds;
+    if (permissions & CEF_PERMISSION_TYPE_GEOLOCATION) kinds.push_back("location");
+    if (permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) kinds.push_back("notifications");
+    if (permissions & CEF_PERMISSION_TYPE_CLIPBOARD) kinds.push_back("clipboard");
+    const Ask ask = Check(origin, kinds);
+    if (ask.blocked) { callback->Continue(CEF_PERMISSION_RESULT_DENY); return true; }
+    if (ask.allAllowed) { callback->Continue(CEF_PERMISSION_RESULT_ACCEPT); return true; }
     // Hidden tabs can't ask (the prompt would appear over another site), and
     // only one sheet shows at a time. Dismiss so the site can ask again later.
     if (host.window.attachedSheet || !Visible(id_)) { callback->Continue(CEF_PERMISSION_RESULT_DISMISS); return true; }
@@ -234,9 +270,14 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     if (permissions & CEF_PERMISSION_TYPE_NOTIFICATIONS) [capabilities addObject:@"notifications"];
     if (permissions & CEF_PERMISSION_TYPE_CLIPBOARD) [capabilities addObject:@"the clipboard"];
     NSAlert* alert = [[NSAlert alloc] init]; alert.messageText = @"Website permission";
-    alert.informativeText = [NSString stringWithFormat:@"%s wants access to %@. Your choice may be remembered for this site.", origin.ToString().c_str(), [capabilities componentsJoinedByString:@", "]];
+    alert.informativeText = [NSString stringWithFormat:@"%s wants access to %@. Derivative will remember your choice for this site; change it any time from the site controls button.", origin.ToString().c_str(), [capabilities componentsJoinedByString:@", "]];
     [alert addButtonWithTitle:@"Don't Allow"]; [alert addButtonWithTitle:@"Allow"];
-    [alert beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) { callback->Continue(response == NSAlertSecondButtonReturn ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY); }];
+    CefRefPtr<BrowserClient> self(this); const auto asked = ask.kinds; const CefString site = origin;
+    [alert beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) {
+      const bool allow = response == NSAlertSecondButtonReturn;
+      self->Remember(site, asked, allow);
+      callback->Continue(allow ? CEF_PERMISSION_RESULT_ACCEPT : CEF_PERMISSION_RESULT_DENY);
+    }];
     return true;
   }
   void OnGotFocus(CefRefPtr<CefBrowser>) override { if (selected != id_ && Visible(id_)) DerivativePageFocused(id_.c_str()); }
@@ -311,13 +352,21 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(), mode);
     return true;
   }
-  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int,
       const CefString& url, const CefString&, WindowOpenDisposition disposition, bool user_gesture,
       const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
       CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
     // Alloy has no Chrome popup blocker: without this check any script could
-    // open unlimited tabs or launch external apps without a click.
-    if (!user_gesture) return true;
+    // open unlimited tabs or launch external apps without a click. A site the
+    // person allowed pop-ups for may open web pages as tabs.
+    if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Popup %s gesture=%d disposition=%d\n", url.ToString().c_str(), user_gesture, disposition);
+    if (!user_gesture) {
+      const std::string opener = frame ? frame->GetURL().ToString() : "";
+      if (IsWebsite(url) && !opener.empty() && DerivativeSitePermission(id_.c_str(), opener.c_str(), "popups") == 1)
+        DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(), 0);
+      else DerivativePopupBlocked(id_.c_str());
+      return true;
+    }
     if (IsWebsite(url)) DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(),
         disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_WINDOW ? 2 : 0);
     else External(url);
@@ -701,6 +750,22 @@ extern "C" void DerivativeSetPeek(const char* id) {
   peekPage = id; DerivativeLayoutPages();
   auto found = pages.find(peekPage);
   if (found != pages.end() && found->second.browser) found->second.browser->GetHost()->SetFocus(true);
+}
+// Chromium remembers granted permissions itself, so a changed choice must be
+// written to the Space's content settings too, or an old Allow would stick.
+extern "C" void DerivativeApplySitePermission(const char* space, const char* origin, const char* kind, const char* value) {
+  auto context = Context(space); if (!context || !IsWebsite(origin)) return;
+  const std::string k(kind), v(value);
+  std::vector<cef_content_setting_types_t> types;
+  if (k == "camera") types = {CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_CAMERA};
+  else if (k == "microphone") types = {CEF_CONTENT_SETTING_TYPE_MEDIASTREAM_MIC};
+  else if (k == "location") types = {CEF_CONTENT_SETTING_TYPE_GEOLOCATION};
+  else if (k == "notifications") types = {CEF_CONTENT_SETTING_TYPE_NOTIFICATIONS};
+  else if (k == "clipboard") types = {CEF_CONTENT_SETTING_TYPE_CLIPBOARD_READ_WRITE};
+  else if (k == "popups") types = {CEF_CONTENT_SETTING_TYPE_POPUPS};
+  else return;
+  const auto setting = v == "allow" ? CEF_CONTENT_SETTING_VALUE_ALLOW : v == "block" ? CEF_CONTENT_SETTING_VALUE_BLOCK : CEF_CONTENT_SETTING_VALUE_DEFAULT;
+  for (auto type : types) context->SetContentSetting(origin, origin, type, setting);
 }
 extern "C" void* DerivativePeekView() {
   auto found = pages.find(peekPage);

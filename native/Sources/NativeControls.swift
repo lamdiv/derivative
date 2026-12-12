@@ -37,6 +37,9 @@ struct BrowserDownload: Identifiable {
     @Published var downloads: [BrowserDownload] = []
     @Published var downloadsExpanded = false
     @Published var peekTitle = ""
+    @Published var permissionsRevision = 0
+    @Published var blockedPopups = 0
+    var privatePermissions: [String: String] = [:]
     var hoverLink = ""
     @Published var linkStatusText = ""
     @Published var hoverModifiers: NSEvent.ModifierFlags = []

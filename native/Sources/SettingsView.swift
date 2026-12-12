@@ -20,7 +20,7 @@ struct SettingsView: View {
         ("Tabs", "square.on.square", "archive sleep restore pick up where you left off closed split session"),
         ("Appearance", "paintpalette", "theme light dark system color vivid soft intensity sidebar position width behavior float"),
         ("Spaces", "square.stack", "space rename color delete new"),
-        ("Privacy", "hand.raised", "passwords private browsing clear history cache cookies data sign-ins security"),
+        ("Privacy", "hand.raised", "passwords private browsing clear history cache cookies data sign-ins security permissions camera microphone location notifications pop-ups popups"),
         ("Import", "tray.and.arrow.down", "import bookmarks history passwords chrome firefox safari arc brave"),
         ("Downloads", "arrow.down.circle", "downloads files finder"),
         ("Shortcuts", "command", "keyboard shortcuts keys"),
@@ -242,6 +242,26 @@ struct SettingsView: View {
                     }.buttonStyle(.bordered).controlSize(.small)
                 }
             }
+            group("Site permissions") {
+                let sites = permissionSites
+                if sites.isEmpty {
+                    Text("Sites ask before using your camera, microphone, location, or notifications, and pop-ups are blocked. Your answers show up here.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    ForEach(sites, id: \.id) { site in
+                        HStack(spacing: 10) {
+                            SiteIcon(url: site.origin, title: site.host, size: 18)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(site.host).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                                Text(site.summary).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(2)
+                            }
+                            Spacer(minLength: 8)
+                            Button("Reset") { model.send("site.permissions.reset", ["space": site.space, "origin": site.origin]) }
+                                .buttonStyle(.bordered).controlSize(.small).accessibilityLabel("Reset permissions for "+site.host)
+                        }
+                    }
+                }
+            }
             group("Browsing data") {
                 row("trash", "Clear browsing data", hint: "You'll be asked to confirm.") {
                     HStack(spacing: 6) {
@@ -251,6 +271,22 @@ struct SettingsView: View {
                     }.buttonStyle(.bordered).controlSize(.small)
                 }
             }
+        }
+    }
+    private struct PermissionSite { let id, space, origin, host, summary: String }
+    private var permissionSites: [PermissionSite] {
+        _ = model.permissionsRevision
+        var grouped: [String: [(String, String)]] = [:]
+        for (key, value) in model.store.state.sitePermissions ?? [:] {
+            let parts = key.split(separator: "|", maxSplits: 2).map(String.init); guard parts.count == 3 else { continue }
+            grouped[parts[0] + "|" + parts[1], default: []].append((parts[2], value))
+        }
+        return grouped.keys.sorted().compactMap { key in
+            let parts = key.split(separator: "|", maxSplits: 1).map(String.init); guard parts.count == 2 else { return nil }
+            let spaceName = model.store.state.spaces.first { $0.id == parts[0] }?.name ?? parts[0]
+            let titles = Dictionary(uniqueKeysWithValues: SitePermission.kinds.map { ($0.key, $0.title) })
+            let choices = grouped[key]!.sorted { $0.0 < $1.0 }.map { (titles[$0.0] ?? $0.0) + ($0.1 == "allow" ? " allowed" : " blocked") }
+            return PermissionSite(id: key, space: parts[0], origin: parts[1], host: (URL(string: parts[1])?.host ?? parts[1]) + " · " + spaceName, summary: choices.joined(separator: ", "))
         }
     }
     private var about: some View {

@@ -1,0 +1,50 @@
+// Remembered per-site permissions: saved choices answer without a prompt,
+// can be changed later, stay separate per Space, and allow or block pop-ups.
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { mkdtemp, rm, realpath } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import assert from 'node:assert/strict';
+import { NativeTarget } from './target.mjs';
+import { command, waitFor } from './driver.mjs';
+
+const server=createServer((req,res)=>{res.setHeader('content-type','text/html');res.end(`<!doctype html><title>Perm ${req.url}</title><h1>${req.url}</h1>`);});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const address=`http://127.0.0.1:${server.address().port}`;
+const profile=await mkdtemp(join(tmpdir(),'derivative-perms-'));
+const driver=join(profile,'test-driver');
+const executable=await realpath(resolve('native/build/Derivative.app/Contents/MacOS/Derivative'));
+const ports=createServer();await new Promise(r=>ports.listen(0,'127.0.0.1',r));const port=ports.address().port;await new Promise(r=>ports.close(r));
+const app=spawn(executable,['--use-mock-keychain',`--remote-debugging-port=${port}`],{env:{...process.env,DERIVATIVE_NATIVE_USER_DATA:profile,DERIVATIVE_NATIVE_TEST_DIRECTORY:driver,DERIVATIVE_NATIVE_AUTOMATED:'1'},stdio:['ignore','ignore','pipe']});
+let logs='';app.stderr.on('data',c=>{logs+=c;});
+const snapshot=()=>command(driver,'snapshot');
+let target;
+const ask=()=>target.evaluate(()=>Notification.requestPermission(),undefined,true);
+try{
+  await waitFor(async()=>{try{return (await fetch(`http://127.0.0.1:${port}/json/list`)).ok;}catch{return false;}},'Browser did not start');
+  await command(driver,'submit',{input:address+'/a',newTab:true});
+  let info;await waitFor(async()=>{const list=await fetch(`http://127.0.0.1:${port}/json/list`).then(r=>r.json());info=list.find(p=>p.url===address+'/a');return !!info;},'page');
+  target=new NativeTarget(info.webSocketDebuggerUrl);await target.ready;
+  await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===address+'/a'&&!t.loading),'loaded');
+  await command(driver,'site.permission',{kind:'notifications',value:'allow'});
+  assert.equal(await ask(),'granted','a saved Allow answers without a prompt');
+  await command(driver,'site.permission',{kind:'notifications',value:'block'});
+  assert.equal(await ask(),'denied','changing it to Block takes effect');
+  let s=await snapshot();const space=s.state.activeSpaceId;
+  assert.equal(s.state.sitePermissions[`${space}|${address}|notifications`],'block','saved per Space and site');
+  // Pop-ups: blocked by default and counted, opened once allowed.
+  const count=s.state.tabs.length;
+  // The notification request above used a click's activation; wait it out so the pop-up has none.
+  await new Promise(r=>setTimeout(r,5500));
+  await target.evaluate(()=>{window.open('/popup1');});
+  await new Promise(r=>setTimeout(r,800));
+  assert.equal((await snapshot()).state.tabs.length,count,'pop-up stays blocked');
+  await command(driver,'site.permission',{kind:'popups',value:'allow'});
+  await target.evaluate(()=>{window.open('/popup2');});
+  await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===address+'/popup2'),'allowed pop-up did not open');
+  await command(driver,'site.permissions.reset',{});
+  assert.equal(Object.keys((await snapshot()).state.sitePermissions??{}).length,0,'reset clears the site');
+  console.log('PASS: per-site permissions are remembered, changeable, saved per Space, control pop-ups, and reset.');
+}catch(error){console.error(logs.slice(-2000));throw error;}
+finally{target?.close();const exited=new Promise(r=>app.once('exit',r));app.kill();await exited;server.close();await rm(profile,{recursive:true,force:true,maxRetries:5});}

@@ -96,6 +96,8 @@ struct SavedBrowserState: Codable, Equatable {
     var split: [String]? = nil
     var splitRatio: Double? = nil
     var archive: [ArchivedTab]? = nil
+    /// "space|origin|kind" → "allow" or "block". Missing means ask.
+    var sitePermissions: [String: String]? = nil
 
     /// Replace only the complete, unedited starter collection. Custom collections stay intact.
     @discardableResult mutating func updateLegacyDefaultFavorites() -> Bool {

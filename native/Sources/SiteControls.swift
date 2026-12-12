@@ -89,6 +89,23 @@ private struct SiteControlsPanel: View {
                         .labelsHidden().toggleStyle(.switch).controlSize(.mini).accessibilityLabel("Mute current tab")
                 }
             }
+            if SitePermission.origin(model.address) != nil {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("This site").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary)
+                    ForEach(SitePermission.kinds.filter { $0.key != "clipboard" || model.sitePermission("clipboard") != "ask" }, id: \.key) { kind in
+                        let value = model.sitePermission(kind.key)
+                        let popups = kind.key == "popups"
+                        row(icon: kind.icon, title: kind.title, detail: popups ? (value == "allow" ? "Allowed" : model.blockedPopups > 0 ? "Blocked \(model.blockedPopups) on this page" : "Blocked") : value == "allow" ? "Allowed" : value == "block" ? "Blocked" : "Ask first") {
+                            Menu {
+                                if !popups { Button { model.send("site.permission", ["kind": kind.key, "value": "ask"]) } label: { if value == "ask" { Label("Ask first", systemImage: "checkmark") } else { Text("Ask first") } } }
+                                Button { model.send("site.permission", ["kind": kind.key, "value": "allow"]) } label: { if value == "allow" { Label("Allow", systemImage: "checkmark") } else { Text("Allow") } }
+                                Button { model.send("site.permission", ["kind": kind.key, "value": popups ? "ask" : "block"]) } label: { if value == "block" || (popups && value != "allow") { Label("Block", systemImage: "checkmark") } else { Text("Block") } }
+                            } label: { Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .semibold)).frame(width: 24, height: 24).background(model.wash, in: RoundedRectangle(cornerRadius: 7)) }
+                                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("\(kind.title) permission")
+                        }
+                    }
+                }
+            }
             Divider().opacity(0.3)
             HStack {
                 Label(secure ? "Secure" : "Not secure", systemImage: secure ? "lock.fill" : "lock.open")
@@ -100,6 +117,7 @@ private struct SiteControlsPanel: View {
                 Menu {
                     Button("Reload page") { run("command.reload") }
                     Button("Copy link") { model.send("copy") }
+                    Button("Reset permissions for this site") { model.send("site.permissions.reset") }
                     Divider()
                     Button("Privacy settings…") { model.settingsSection = "Privacy"; run("settings") }
                 } label: {

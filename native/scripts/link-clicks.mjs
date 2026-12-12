@@ -32,7 +32,8 @@ try{
   await target.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:50,y:40});
   await new Promise(r=>setTimeout(r,150));
   assert.equal((await snapshot()).linkStatusVisible,false,'the first hint waits a moment, like Arc');
-  await waitFor(async()=>{const s=await snapshot();return s.hoverLink===address+'/target'&&s.linkStatusVisible;},'hovering a link did not show its address');
+  // Re-send the move while waiting: the very first event can land before the page takes mouse input.
+  await waitFor(async()=>{await target.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:51,y:40});const s=await snapshot();return s.hoverLink===address+'/target'&&s.linkStatusVisible;},'hovering a link did not show its address');
   const clear=s=>s.linkStatusBounds.y+s.linkStatusBounds.height<=s.pageBounds.y+s.pageBounds.height&&s.linkStatusBounds.x>=s.pageBounds.x&&(!s.state.preferences||true);
   const offSidebar=s=>s.sidebarBounds.width===0||s.linkStatusBounds.x>=s.sidebarBounds.x+s.sidebarBounds.width||s.linkStatusBounds.x+s.linkStatusBounds.width<=s.sidebarBounds.x||!s.sidebarPinned;
   {const s=await snapshot();console.log('pinned',s.sidebarPinned,'hint',JSON.stringify(s.linkStatusBounds),'page',JSON.stringify(s.pageBounds),'sidebar',JSON.stringify(s.sidebarBounds));assert.ok(clear(s),'hint sits inside the page');assert.ok(offSidebar(s),'hint must not cover a fixed sidebar');}
