@@ -71,20 +71,34 @@ import ImageIO
     }
     private nonisolated func load(root: URL) async -> NSImage? {
         let conventional = root.appendingPathComponent("favicon.ico")
-        if let image = await icon(conventional) { return image }
+        // A favicon.ico that is already sharp is enough; a tiny 16 or 32 px one
+        // looks blurry on a Retina tile, so look for a bigger declared icon.
+        let ico = await icon(conventional)
+        if let ico, ico.size.width >= Self.sharp { return ico }
         // Rendering an unopened favorite or history result must not visit its
         // saved path or replay query tokens just to discover an icon.
         guard let (data, response) = await resource(root, limit: 256 * 1024, headOnly: true),
-              response.mimeType?.lowercased().contains("html") == true else { return nil }
+              response.mimeType?.lowercased().contains("html") == true else { return ico }
+        var best = ico
         for url in Self.candidates(in: data, base: response.url ?? root).prefix(4) where url != conventional {
-            if let image = await icon(url) { return image }
+            guard let image = await icon(url) else { continue }
+            if image.size.width >= Self.sharp { return image }
+            if image.size.width > best?.size.width ?? 0 { best = image }
         }
-        return nil
+        return best
     }
+    /// Pixels needed for a crisp icon on a Retina favorite tile.
+    nonisolated static let sharp: CGFloat = 48
     private nonisolated func icon(_ url: URL) async -> NSImage? {
         guard let (data, _) = await resource(url, limit: 1024 * 1024, headOnly: false),
-              let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 64, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
+              let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        // .ico files hold several sizes; decode the largest, not the first (often 16 px).
+        var index = 0, widest = 0
+        for frame in 0..<CGImageSourceGetCount(source) {
+            let width = (CGImageSourceCopyPropertiesAtIndex(source, frame, nil) as? [CFString: Any])?[kCGImagePropertyPixelWidth] as? Int ?? 0
+            if width > widest { widest = width; index = frame }
+        }
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, index, [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 64, kCGImageSourceCreateThumbnailWithTransform: true] as CFDictionary) else { return nil }
         return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
     }
     private nonisolated func resource(_ url: URL, limit: Int, headOnly: Bool) async -> (Data, HTTPURLResponse)? {
@@ -114,10 +128,14 @@ import ImageIO
                   let href = link.attribute(forName: "href")?.stringValue,
                   let url = webURL(URL(string: href, relativeTo: baseURL)?.absoluteURL) else { continue }
             let type = link.attribute(forName: "type")?.stringValue?.lowercased() ?? ""
-            // ImageIO cannot reliably decode SVG icons on every supported macOS.
-            let score = rel.contains("apple-touch-icon") ? 3 : (type.contains("png") || url.pathExtension.lowercased() == "png") ? 0 : (type.contains("svg") || url.pathExtension.lowercased() == "svg") ? 4 : 1
-            if !candidates.contains(where: { $0.0 == url }) { candidates.append((url, score)) }
+            // Rank by how sharp the icon will be: declared size, or 180 for
+            // apple-touch icons. ImageIO can't reliably decode SVG, so it goes last.
+            let declared = (link.attribute(forName: "sizes")?.stringValue ?? "").lowercased().split(separator: " ")
+                .compactMap { Int($0.split(separator: "x").first ?? "") }.max()
+            let svg = type.contains("svg") || url.pathExtension.lowercased() == "svg"
+            let size = svg ? -1 : declared ?? (rel.contains("apple-touch-icon") ? 180 : 32)
+            if !candidates.contains(where: { $0.0 == url }) { candidates.append((url, size)) }
         }
-        return candidates.enumerated().sorted { $0.element.1 == $1.element.1 ? $0.offset < $1.offset : $0.element.1 < $1.element.1 }.map { $0.element.0 }
+        return candidates.enumerated().sorted { $0.element.1 == $1.element.1 ? $0.offset < $1.offset : $0.element.1 > $1.element.1 }.map { $0.element.0 }
     }
 }

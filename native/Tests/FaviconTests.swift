@@ -7,8 +7,10 @@ import Foundation
         let missingBase = URL(string: CommandLine.arguments[2])!
         let html = Data("<html><head><base href='/assets/'><link rel='icon' type='image/svg+xml' href='mark.svg'><link rel='shortcut icon' type='image/png' href='mark.png'><link rel='icon' href='javascript:bad'><link rel='apple-touch-icon' href='touch.png'></head></html>".utf8)
         let candidates = FaviconLoader.candidates(in: html, base: base.appendingPathComponent("nested/page"))
-        assert(candidates.map(\.lastPathComponent) == ["mark.png", "touch.png", "mark.svg"])
-        assert(candidates[0].path == "/assets/mark.png")
+        precondition(candidates.map(\.lastPathComponent) == ["touch.png", "mark.png", "mark.svg"], "Prefer the sharpest icon")
+        assert(candidates[1].path == "/assets/mark.png")
+        let sized = FaviconLoader.candidates(in: Data("<html><head><link rel='icon' sizes='16x16' href='s.png'><link rel='icon' sizes='192x192' href='l.png'></head></html>".utf8), base: base)
+        precondition(sized.map(\.lastPathComponent) == ["l.png", "s.png"], "Larger declared sizes come first")
         let relative = FaviconLoader.candidates(in: Data("<html><head><link rel='icon' href='assets/favicon.png'></head></html>".utf8), base: base.appendingPathComponent("nested/page"))
         assert(relative.first?.path == "/nested/assets/favicon.png")
         let loader = FaviconLoader()
@@ -27,7 +29,8 @@ import Foundation
         assert(failure == nil && cachedFailure == nil)
         if CommandLine.arguments.contains("--live") {
             let live = await FaviconLoader().image(for: "https://derivativebrowser.com/")
-            assert(live != nil, "Derivative's live declared favicon must decode")
+            precondition(live != nil, "Derivative's live declared favicon must decode")
+            precondition(live!.size.width >= FaviconLoader.sharp, "Prefer the 180 px apple-touch icon over the 32 px one")
             print("PASS: derivativebrowser.com favicon decoded successfully.")
         }
         print("PASS: page-declared PNG favicon, redirects, relative/base URLs, invalid schemes, downsampling, shared cache, and negative cache.")
