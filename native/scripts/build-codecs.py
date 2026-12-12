@@ -37,6 +37,8 @@ def preflight(work):
     if free < 200 and not (work / 'chromium/src/out').exists():
         errors.append(f'Allow at least 200 GiB free for the initial checkout/build; available: {free:.1f} GiB.')
     if not shutil.which('node'): errors.append('Node.js is required for playback verification.')
+    if subprocess.run(['xcrun', 'metal', '--version'], capture_output=True).returncode:
+        errors.append('Install the Metal Toolchain: Xcode > Settings > Components > Metal Toolchain.')
     if not (REPO / 'node_modules/playwright').exists(): errors.append('Install project test dependencies with npm ci.')
     if LOCK['version'].split('+g')[1].split('+')[0] != CODECS['cefCommit'][:7]:
         errors.append('CEF and codec source locks do not match.')
