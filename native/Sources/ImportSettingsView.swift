@@ -29,6 +29,28 @@ import UniformTypeIdentifiers
         guard panel.runModal() == .OK, let url = panel.url else { return }
         select(BrowserImportSource(name: url.lastPathComponent, location: url, kind: .html))
     }
+    /// macOS asks the person to open a protected browser folder once before an app may read it.
+    func allowAccess(_ locked: BrowserImportSource) {
+        let browser = locked.name.components(separatedBy: " · ").first ?? "Browser"
+        let panel = NSOpenPanel()
+        panel.title = "Allow access to \(browser)"
+        panel.message = "macOS protects \(browser)'s data. Click Allow to let Derivative read its bookmarks and history. Passwords and cookies are never read."
+        panel.prompt = "Allow"; panel.directoryURL = locked.location
+        panel.canChooseDirectories = true; panel.canChooseFiles = false; panel.allowsMultipleSelection = false; panel.showsHiddenFiles = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        let root = url.lastPathComponent == "Default" || url.lastPathComponent.hasPrefix("Profile ") ? url.deletingLastPathComponent() : url
+        let found = BrowserImporter.profiles(in: root, browser: browser)
+        guard !found.isEmpty else {
+            if let single = try? BrowserImporter.profile(at: url) { sources.removeAll { $0.id == locked.id }; select(single) }
+            else { failure = "No \(browser) profile was found there. Choose the folder macOS shows first." }
+            return
+        }
+        reset()
+        let index = sources.firstIndex { $0.id == locked.id } ?? sources.endIndex
+        sources.removeAll { $0.id == locked.id }
+        sources.insert(contentsOf: found, at: min(index, sources.count))
+        selectedID = found[0].id
+    }
     func chooseProfile() {
         let panel = NSOpenPanel()
         panel.title = "Choose a browser profile"; panel.message = "Choose the Default or Profile folder for a Chromium browser, or a Firefox profile containing places.sqlite."
@@ -43,6 +65,7 @@ import UniformTypeIdentifiers
     }
     func load() {
         guard !busy, let source else { return }
+        if source.locked { allowAccess(source); return }
         reset(); busy = true
         let options = BrowserImportOptions(bookmarks: bookmarks, history: source.supportsHistory && history)
         let work = Task.detached(priority: .userInitiated) {
@@ -93,11 +116,21 @@ struct ImportSettingsView: View {
                 } else {
                     Text("Choose a bookmarks export or locate a browser profile.").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
+                if let locked = importer.source, locked.locked {
+                    HStack(spacing: 10) {
+                        Image(systemName: "lock.shield").foregroundStyle(model.accent)
+                        Text("macOS keeps \(locked.name.components(separatedBy: " · ").first ?? "this browser")'s data private until you allow access once.")
+                            .font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 6)
+                        Button("Allow access…") { importer.allowAccess(locked) }.buttonStyle(.borderedProminent).controlSize(.small)
+                            .accessibilityIdentifier("import-allow-access")
+                    }
+                }
                 HStack(spacing: 10) {
                     Button("Choose bookmarks HTML…") { importer.chooseFile() }
                     Button("Choose profile folder…") { importer.chooseProfile() }
                 }.buttonStyle(.bordered).controlSize(.small)
-                Text("Chrome, Brave, Edge, Chromium, and Firefox profiles are detected automatically. Arc can import its Chromium history and bookmarks; use a bookmarks export for other saved links. For Safari, export bookmarks as HTML first.")
+                Text("Chrome, Brave, Edge, Chromium, Arc, and Firefox profiles are found automatically; macOS may ask you to allow access once. For Safari, export bookmarks as HTML first (File → Export → Bookmarks).")
                     .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }.importCard(model)
             VStack(alignment: .leading, spacing: 13) {

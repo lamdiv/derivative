@@ -21,6 +21,8 @@ struct BrowserImportSource: Identifiable, Equatable {
     var name: String
     var location: URL
     var kind: Kind
+    /// macOS protects some browsers' data; the person must open the folder once to allow reading it.
+    var locked = false
     var id: String { location.path }
     var supportsHistory: Bool { kind != .html }
 }
@@ -43,7 +45,16 @@ enum BrowserImporter {
         var found: [BrowserImportSource] = []
         for (browser, relative) in roots {
             let root = support.appendingPathComponent(relative)
-            let children = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+            let children: [URL]
+            do { children = try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil) }
+            catch {
+                // The folder exists but macOS's app-data protection hides it until the person allows access.
+                let code = (error as NSError).code, underlying = ((error as NSError).userInfo[NSUnderlyingErrorKey] as? NSError)?.code
+                if code == NSFileReadNoPermissionError || underlying == Int(EPERM) || underlying == Int(EACCES) {
+                    found.append(BrowserImportSource(name: browser + " · allow access", location: root, kind: .chromium, locked: true))
+                }
+                continue
+            }
             for child in children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
                 where child.lastPathComponent == "Default" || child.lastPathComponent.hasPrefix("Profile ") {
                 if isFile(child.appendingPathComponent("Bookmarks")) || isFile(child.appendingPathComponent("History")) {
@@ -58,6 +69,13 @@ enum BrowserImporter {
             }
         }
         return found
+    }
+    /// Profiles inside one browser's data folder (after access was allowed).
+    static func profiles(in root: URL, browser: String) -> [BrowserImportSource] {
+        let children = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return children.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+            .filter { ($0.lastPathComponent == "Default" || $0.lastPathComponent.hasPrefix("Profile ")) && (isFile($0.appendingPathComponent("Bookmarks")) || isFile($0.appendingPathComponent("History"))) }
+            .map { BrowserImportSource(name: browser + " · " + $0.lastPathComponent, location: $0, kind: .chromium) }
     }
     static func profile(at location: URL) throws -> BrowserImportSource {
         if isFile(location.appendingPathComponent("places.sqlite")) {
