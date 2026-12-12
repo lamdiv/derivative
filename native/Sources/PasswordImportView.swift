@@ -112,13 +112,13 @@ struct PasswordImportCard: View {
                 }.frame(maxHeight: 180)
                 HStack(spacing: 9) {
                     Button("Keep existing passwords") { importer.resolve(replacing: []) }.buttonStyle(.bordered)
-                    Button("Replace selected") { importer.resolve(replacing: importer.selected) }.buttonStyle(.borderedProminent).tint(model.accent).disabled(importer.selected.isEmpty)
+                    Button("Replace selected") { importer.resolve(replacing: importer.selected) }.buttonStyle(.borderedProminent).tint(Color(nsColor: .systemGray)).disabled(importer.selected.isEmpty)
                 }.controlSize(.small).disabled(importer.busy)
             }
             if !importer.failure.isEmpty { Label(importer.failure, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             if importer.conflicts.isEmpty {
                 Button("Choose password CSV…") { importer.choose(space: space) }
-                    .buttonStyle(.borderedProminent).tint(model.accent).controlSize(.small).disabled(importer.busy).accessibilityIdentifier("choose-password-csv")
+                    .buttonStyle(.borderedProminent).tint(Color(nsColor: .systemGray)).controlSize(.small).disabled(importer.busy).accessibilityIdentifier("choose-password-csv")
             }
             Text("Exported CSV files contain readable passwords. Remove the file after checking the import. Passkeys aren't included.")
                 .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

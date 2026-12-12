@@ -130,7 +130,7 @@ import SwiftUI
         window.appearance = theme == "system" ? nil : NSAppearance(named: theme == "dark" ? .darkAqua : .aqua)
         model.dark = window.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         window.backgroundColor = NSColor(model.surface)
-        settingsWindow?.appearance = window.appearance; settingsWindow?.backgroundColor = NSColor(model.surface)
+        settingsWindow?.appearance = window.appearance; settingsWindow?.backgroundColor = .windowBackgroundColor
     }
     func closeOverlay(focus: Bool = true) {
         model.siteControlsOpen = false
@@ -156,7 +156,7 @@ import SwiftUI
         settings.titlebarAppearsTransparent = true; settings.titleVisibility = .hidden
         settings.isMovableByWindowBackground = true
         settings.setContentSize(NSSize(width: 760, height: 620)); settings.isReleasedWhenClosed = false
-        settings.backgroundColor = NSColor(model.surface)
+        settings.backgroundColor = .windowBackgroundColor
         settings.title = "Settings"; settings.tabbingMode = .disallowed
         NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: settings, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { guard let self else { return }; if self.overlayKind == "settings" { self.overlayKind = "" }; self.window.makeKeyAndOrderFront(nil) }

@@ -148,21 +148,21 @@ struct ImportSettingsView: View {
                 }.accessibilityIdentifier("import-source")
                 if let locked = importer.source, locked.locked {
                     HStack(spacing: 10) {
-                        Image(systemName: "lock.shield").font(.system(size: 14)).foregroundStyle(model.accent)
+                        Image(systemName: "lock.shield").font(.system(size: 14)).foregroundStyle(Color.primary)
                         Text("macOS keeps \(BrowserImportModel.browserName(locked))'s data private until you allow access once.")
                             .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 6)
-                        Button("Allow access…") { importer.allowAccess(locked) }.buttonStyle(.borderedProminent).tint(model.accent).controlSize(.small)
+                        Button("Allow access…") { importer.allowAccess(locked) }.buttonStyle(.borderedProminent).tint(Color(nsColor: .systemGray)).controlSize(.small)
                             .accessibilityIdentifier("import-allow-access")
-                    }.padding(10).background(model.wash, in: RoundedRectangle(cornerRadius: 10))
+                    }.padding(10).background(model.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
                 }
             }
             card("What to bring") {
                 row("bookmark", "Bookmarks", hint: "Added as pinned tabs in folders. Your Favorites stay as they are.") {
-                    Toggle("Bookmarks", isOn: $importer.bookmarks).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(model.accent)
+                    Toggle("Bookmarks", isOn: $importer.bookmarks).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(Color(nsColor: .systemGray))
                 }
                 row("clock.arrow.circlepath", "Browsing history", hint: "The 2,000 most recent pages, searchable from ⌘T.") {
-                    Toggle("Browsing history", isOn: $importer.history).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(model.accent)
+                    Toggle("Browsing history", isOn: $importer.history).labelsHidden().toggleStyle(.switch).controlSize(.small).tint(Color(nsColor: .systemGray))
                         .disabled(importer.source?.supportsHistory != true)
                 }
                 row("square.stack", "Add to Space", hint: "Where the bookmarks land.") {
@@ -174,7 +174,7 @@ struct ImportSettingsView: View {
                     HStack(spacing: 10) {
                         if importer.busy { ProgressView().controlSize(.small); Text("Reading…").font(.system(size: 11)).foregroundStyle(.secondary) }
                         Spacer()
-                        Button("Preview import") { importer.load() }.buttonStyle(.borderedProminent).tint(model.accent).controlSize(.regular)
+                        Button("Preview import") { importer.load() }.buttonStyle(.borderedProminent).tint(Color(nsColor: .systemGray)).controlSize(.regular)
                             .disabled(!canRead || importer.busy).accessibilityIdentifier("import-preview")
                     }.padding(.top, 2)
                 }
@@ -193,12 +193,12 @@ struct ImportSettingsView: View {
                         Button("Cancel") { importer.reset() }.buttonStyle(.bordered).controlSize(.regular)
                         if !preview.bookmarks.isEmpty || !preview.history.isEmpty {
                             Button(preview.unavailable.isEmpty ? "Import" : "Import available data") { importer.commit(to: model.store) }
-                                .buttonStyle(.borderedProminent).tint(model.accent).controlSize(.regular).accessibilityIdentifier("import-confirm")
+                                .buttonStyle(.borderedProminent).tint(Color(nsColor: .systemGray)).controlSize(.regular).accessibilityIdentifier("import-confirm")
                         }
                     }
                 }
             }
-            if !importer.message.isEmpty { Label(importer.message, systemImage: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(model.accent).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("import-result") }
+            if !importer.message.isEmpty { Label(importer.message, systemImage: "checkmark.circle.fill").font(.system(size: 11)).foregroundStyle(Color.primary).fixedSize(horizontal: false, vertical: true).accessibilityIdentifier("import-result") }
             if !importer.failure.isEmpty { Label(importer.failure, systemImage: "exclamationmark.triangle").font(.system(size: 11)).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             PasswordImportCard(model: model, destination: importer.spaceID)
             Label("Everything stays on this Mac. Cookies, payment details and extensions aren't imported, and the other browser's data is never changed.", systemImage: "lock")
@@ -240,18 +240,18 @@ struct ImportSettingsView: View {
             ZStack(alignment: .bottomTrailing) {
                 if let icon { Image(nsImage: icon).resizable().frame(width: 30, height: 30) }
                 else { Image(systemName: symbol).font(.system(size: 16)).foregroundStyle(.secondary).frame(width: 30, height: 30) }
-                if locked { Image(systemName: "lock.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.white).padding(3).background(Circle().fill(model.accent)).offset(x: 4, y: 4) }
+                if locked { Image(systemName: "lock.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.white).padding(3).background(Circle().fill(Color.primary)).offset(x: 4, y: 4) }
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                 Text(detail).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
-            if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(model.accent) }
+            if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.primary) }
         }
         .padding(10).frame(maxWidth: .infinity, alignment: .leading)
-        .background(selected ? model.accent.opacity(model.dark ? 0.16 : 0.10) : model.ink.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
-        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? model.accent.opacity(0.8) : .clear, lineWidth: 1.5))
+        .background(selected ? model.ink.opacity(0.10) : model.ink.opacity(0.04), in: RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(selected ? Color.primary.opacity(0.8) : .clear, lineWidth: 1.5))
         .contentShape(RoundedRectangle(cornerRadius: 12))
     }
 }

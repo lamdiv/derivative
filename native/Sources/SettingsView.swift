@@ -42,7 +42,7 @@ struct SettingsView: View {
                             Image(systemName: section.icon).font(.system(size: 19)).frame(height: 24)
                             Text(section.title).font(.system(size: 11, weight: selected ? .semibold : .regular))
                         }
-                        .foregroundStyle(selected ? model.accent : model.ink.opacity(0.75))
+                        .foregroundStyle(selected ? Color.primary : model.ink.opacity(0.75))
                         .padding(.horizontal, 10).padding(.vertical, 7).frame(minWidth: 68)
                         .background(selected ? model.ink.opacity(0.08) : .clear, in: RoundedRectangle(cornerRadius: 9))
                         .contentShape(RoundedRectangle(cornerRadius: 9))
@@ -66,8 +66,8 @@ struct SettingsView: View {
                 }.padding(.horizontal, 40).padding(.vertical, 28).frame(maxWidth: 680, alignment: .leading).frame(maxWidth: .infinity)
             }.scrollIndicators(.automatic).id(model.settingsSection)
         }.frame(minWidth: 720, maxWidth: .infinity, minHeight: 520, maxHeight: .infinity, alignment: .top)
-            .buttonStyle(SidebarImmediateButtonStyle()).foregroundStyle(model.ink).tint(model.accent)
-            .background(model.surface).ignoresSafeArea()
+            .buttonStyle(SidebarImmediateButtonStyle()).foregroundStyle(model.ink).tint(Color(nsColor: .systemGray))
+            .background(Color(nsColor: .windowBackgroundColor)).ignoresSafeArea()
             .preferredColorScheme(model.dark ? .dark : .light).onExitCommand { model.send("overlay.close") }
     }
     /// One settings row: an icon tile, a title with a one-line hint, and the control on the right.
@@ -139,7 +139,7 @@ struct SettingsView: View {
                                     .overlay { if model.store.space.color == palette.id { Image(systemName: "checkmark").font(.system(size: 12, weight: .bold)).foregroundStyle(model.ink) } }
                                 Text(palette.name).font(.system(size: 10, weight: .medium))
                             }.padding(6).frame(maxWidth: .infinity)
-                                .background(model.store.space.color == palette.id ? model.wash : .clear, in: RoundedRectangle(cornerRadius: 13))
+                                .background(model.store.space.color == palette.id ? model.ink.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 13))
                                 .contentShape(RoundedRectangle(cornerRadius: 13))
                         }.accessibilityLabel(palette.name+" Space color").accessibilityValue(model.store.space.color == palette.id ? "Selected" : "")
                     }
@@ -170,11 +170,11 @@ struct SettingsView: View {
                     AppearancePreview(palette: model.palette, dark: id == "dark" || (id == "system" && NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua))
                     if id == "system" { Image(systemName: "circle.lefthalf.filled").font(.system(size: 14)).padding(6).background(.ultraThinMaterial, in: Circle()).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing).padding(5) }
                 }
-                HStack { Text(title).font(.system(size: 12, weight: .semibold)); Spacer(); Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(selected ? model.accent : model.ink.opacity(0.25)) }
+                HStack { Text(title).font(.system(size: 12, weight: .semibold)); Spacer(); Image(systemName: selected ? "checkmark.circle.fill" : "circle").foregroundStyle(selected ? Color.primary : model.ink.opacity(0.25)) }
                 Text(detail).font(.system(size: 10)).foregroundStyle(.secondary)
             }.padding(9).frame(maxWidth: .infinity, alignment: .leading)
-                .background(model.wash.opacity(selected ? 1 : 0.3), in: RoundedRectangle(cornerRadius: 15))
-                .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(selected ? model.accent.opacity(0.65) : .clear, lineWidth: 1).allowsHitTesting(false))
+                .background(model.ink.opacity(0.06).opacity(selected ? 1 : 0.3), in: RoundedRectangle(cornerRadius: 15))
+                .overlay(RoundedRectangle(cornerRadius: 15).strokeBorder(selected ? Color.primary.opacity(0.65) : .clear, lineWidth: 1).allowsHitTesting(false))
                 .contentShape(RoundedRectangle(cornerRadius: 15))
         }.accessibilityLabel(title+" appearance").accessibilityValue(selected ? "Selected" : "")
     }
@@ -272,7 +272,7 @@ struct SettingsView: View {
     private var about: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack(spacing: 14) {
-                NativeBrand().scaleEffect(0.8).frame(width: 52, height: 52).foregroundStyle(model.accent)
+                NativeBrand().scaleEffect(0.8).frame(width: 52, height: 52).foregroundStyle(Color.primary)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Derivative").font(.system(size: 18, weight: .semibold))
                     Text("A little space for a curious internet.").font(.system(size: 11)).foregroundStyle(.secondary)
@@ -283,7 +283,7 @@ struct SettingsView: View {
                 Link("Website", destination: URL(string: "https://derivativebrowser.com/")!)
                 Link("Source on GitHub", destination: URL(string: "https://github.com/lamdiv/derivative")!)
                 Link("Report a problem", destination: URL(string: "https://github.com/lamdiv/derivative/issues")!)
-            }.font(.system(size: 11)).foregroundStyle(model.accent)
+            }.font(.system(size: 11)).foregroundStyle(Color.primary)
         }
     }
     private func swatches(value: String, label: String, select: @escaping (String) -> Void) -> some View {
@@ -302,9 +302,9 @@ struct SettingsView: View {
             heading("Spaces", "Each Space keeps its own website sign-ins, tabs, and color.")
             ForEach(model.store.state.spaces) { space in
                 HStack(spacing: 10) {
-                    SpaceGlyph(icon: space.icon).foregroundStyle(SpacePalette.named(space.color).accent).frame(width: 30, height: 30).background(model.wash, in: RoundedRectangle(cornerRadius: 9))
+                    SpaceGlyph(icon: space.icon).foregroundStyle(SpacePalette.named(space.color).accent).frame(width: 30, height: 30).background(model.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
                     TextField("Space name", text: Binding(get: { model.store.state.spaces.first { $0.id == space.id }?.name ?? space.name }, set: { model.store.renameSpace(space.id, name: $0) }))
-                        .textFieldStyle(.plain).font(.system(size: 12, weight: .medium)).padding(8).background(model.wash.opacity(0.5), in: RoundedRectangle(cornerRadius: 8)).accessibilityLabel("Rename "+space.name)
+                        .textFieldStyle(.plain).font(.system(size: 12, weight: .medium)).padding(8).background(model.ink.opacity(0.06).opacity(0.5), in: RoundedRectangle(cornerRadius: 8)).accessibilityLabel("Rename "+space.name)
                     swatches(value: space.color, label: space.name) { model.send("space.color", id: space.id, ["color": $0]) }
                     Button { model.send("space.delete", id: space.id) } label: { Image(systemName: "trash").font(.system(size: 12)).frame(width: 26, height: 30) }
                         .disabled(model.store.state.spaces.count == 1 || model.store.state.tabs.contains { $0.spaceId == space.id }).help("Only empty Spaces can be deleted").accessibilityLabel("Delete "+space.name)
@@ -312,7 +312,7 @@ struct SettingsView: View {
             }
             group("A new Space") {
                 HStack(spacing: 10) {
-                    TextField("Name your Space", text: $model.newSpaceName).textFieldStyle(.plain).padding(9).background(model.wash, in: RoundedRectangle(cornerRadius: 8)).onSubmit(createSpace)
+                    TextField("Name your Space", text: $model.newSpaceName).textFieldStyle(.plain).padding(9).background(model.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 8)).onSubmit(createSpace)
                     Button("Add Space", action: createSpace).buttonStyle(.bordered).controlSize(.small).disabled(model.newSpaceName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 swatches(value: model.newSpaceColor, label: "new Space") { model.newSpaceColor = $0 }
@@ -327,7 +327,7 @@ struct SettingsView: View {
                 ForEach(browserShortcuts, id: \.0) { title, keys in
                     HStack {
                         Text(title).font(.system(size: 12)); Spacer()
-                        Text(keys).font(.system(size: 11, weight: .medium, design: .monospaced)).padding(.horizontal, 8).padding(.vertical, 5).background(model.wash, in: RoundedRectangle(cornerRadius: 6))
+                        Text(keys).font(.system(size: 11, weight: .medium, design: .monospaced)).padding(.horizontal, 8).padding(.vertical, 5).background(model.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 6))
                     }.padding(.vertical, 8)
                     if title != browserShortcuts.last?.0 { Divider().opacity(0.15) }
                 }
@@ -339,14 +339,14 @@ struct SettingsView: View {
             heading("Downloads", "A little home for the things you keep.")
             if model.downloads.isEmpty {
                 VStack(spacing: 12) {
-                    Image(systemName: "tray").font(.system(size: 30, weight: .light)).foregroundStyle(model.accent).frame(width: 65, height: 65).background(model.wash, in: RoundedRectangle(cornerRadius: 20))
+                    Image(systemName: "tray").font(.system(size: 30, weight: .light)).foregroundStyle(Color.primary).frame(width: 65, height: 65).background(model.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 20))
                     Text("Nothing here just yet").font(.system(size: 14, weight: .medium))
                     Text("Downloaded files will appear here.").font(.system(size: 11)).foregroundStyle(.secondary)
                 }.frame(maxWidth: .infinity).padding(.vertical, 45)
             }
             ForEach(model.downloads) { download in
                 HStack(spacing: 12) {
-                    Image(systemName: "arrow.down.doc").foregroundStyle(model.accent).frame(width: 30)
+                    Image(systemName: "arrow.down.doc").foregroundStyle(Color.primary).frame(width: 30)
                     VStack(alignment: .leading, spacing: 5) {
                         Text(download.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
                         Text(download.status == "progressing" ? "\(Int(download.received/1024)) KB of \(Int(download.total/1024)) KB" : download.status.capitalized).font(.system(size: 10)).foregroundStyle(.secondary)
@@ -369,7 +369,7 @@ struct RecentTabsView: View {
             Text("Recent tabs").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary).padding(8)
             ForEach(Array(model.recentIDs.enumerated()), id: \.element) { index, id in
                 if let tab = model.store.state.tabs.first(where: { $0.id == id }) {
-                    Button { model.selectTab(id) } label: { HStack(spacing: 12) { SiteIcon(url: tab.url, title: tab.title, size: 20); Text(tab.title).lineLimit(1); Spacer() }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(model.wash.opacity(index == model.recentIndex ? 1 : 0), in: RoundedRectangle(cornerRadius: 10)) }.buttonStyle(.plain)
+                    Button { model.selectTab(id) } label: { HStack(spacing: 12) { SiteIcon(url: tab.url, title: tab.title, size: 20); Text(tab.title).lineLimit(1); Spacer() }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(model.ink.opacity(0.06).opacity(index == model.recentIndex ? 1 : 0), in: RoundedRectangle(cornerRadius: 10)) }.buttonStyle(.plain)
                 }
             }
         }.padding(12).foregroundStyle(model.ink).background(model.surface, in: RoundedRectangle(cornerRadius: 18)).preferredColorScheme(model.dark ? .dark : .light)
@@ -381,7 +381,7 @@ struct PageErrorView: View {
     let id: String
     var body: some View {
         VStack(spacing: 16) {
-            Image(systemName: "cloud").font(.system(size: 36, weight: .light)).foregroundStyle(model.accent)
+            Image(systemName: "cloud").font(.system(size: 36, weight: .light)).foregroundStyle(Color.primary)
             Text("A little trouble loading this page").font(.system(size: 19, weight: .medium)).multilineTextAlignment(.center)
             Text(model.store.state.tabs.first { $0.id == id }?.error ?? "Please try again.").font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Button("Try again") { model.send("tab.reload", id: id) }.buttonStyle(.bordered)
@@ -395,22 +395,21 @@ struct DefaultBrowserRow: View {
     @State private var isDefault = DefaultBrowser.isCurrent
     @State private var asking = false
     var body: some View {
-        HStack(spacing: 11) {
-            Image(systemName: "safari").font(.system(size: 11, weight: .semibold)).foregroundStyle(model.accent)
-                .frame(width: 26, height: 26).background(model.accent.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Default browser").font(.system(size: 12, weight: .medium))
+        HStack(spacing: 12) {
+            Image(systemName: "safari").font(.system(size: 14)).foregroundStyle(.secondary).frame(width: 22)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Default browser").font(.system(size: 13))
                 Text(isDefault ? "Links from other apps open in Derivative, in a peek card." : "Open links from Mail, Messages, and other apps in Derivative.")
-                    .font(.system(size: 10)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 12)
             if isDefault {
-                Label("Default", systemImage: "checkmark.circle.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(model.accent)
+                Label("Default", systemImage: "checkmark.circle.fill").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.primary)
             } else {
                 Button(asking ? "Waiting…" : "Make default") {
                     asking = true
                     DefaultBrowser.makeCurrent { ok in asking = false; isDefault = ok || DefaultBrowser.isCurrent }
-                }.buttonStyle(.borderedProminent).tint(model.accent).controlSize(.small).disabled(asking)
+                }.buttonStyle(.bordered).controlSize(.small).disabled(asking)
                     .accessibilityLabel("Make Derivative your default browser")
             }
         }.padding(.vertical, 2)
