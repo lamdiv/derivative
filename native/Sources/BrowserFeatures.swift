@@ -205,6 +205,7 @@ import SwiftUI
         case "extensions.store", "extensions.manage":
             // Extensions install per Space, from a store window tied to the active Space.
             let space = store.space
+            if space.id == "private" { model.error = "Extensions aren't available in private tabs. Switch to a regular Space first."; return }
             let url = name == "extensions.store" ? "https://chromewebstore.google.com/category/extensions" : "chrome://extensions"
             let opened = space.id.withCString { id in space.name.withCString { title in url.withCString { DerivativeOpenInternalPage(id, title, $0) } } }
             if !opened { model.error = "Couldn't open extensions. Please try again." }
