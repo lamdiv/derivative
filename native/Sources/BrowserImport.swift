@@ -132,7 +132,7 @@ enum BrowserImporter {
         if !failures.isEmpty && result.bookmarks.isEmpty && result.history.isEmpty {
             throw BrowserImportError.message(source.name + " — " + failures.joined(separator: "\n"))
         }
-        result.warnings += failures.map { "Not included in this preview — " + $0 }
+        result.warnings += failures.map { "Not included — " + $0 }
         if result.bookmarks.count > bookmarkLimit { throw BrowserImportError.message("This collection has more than 5,000 bookmarks. Export a smaller collection and try again.") }
         return result
     }

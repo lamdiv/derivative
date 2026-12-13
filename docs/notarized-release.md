@@ -1,20 +1,23 @@
-# Derivative 0.1.0-preview.13
+# Derivative 1.0.0
 
-A signed and Apple-notarized preview for Apple Silicon Macs running macOS 14 or later.
+Derivative 1.0. Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
-## New in this preview
+## New in 1.0
 
-- **Videos that didn't play now do.** Derivative's engine now includes H.264 video and AAC audio, the formats most of the web uses: MP4 videos, X/Twitter, Instagram, news sites and most video players. Seeking and MP4 streaming work too.
-- This update is a bigger download than usual, because the engine itself changed. Your Spaces, tabs and sign-ins are kept.
+- **Extensions.** Install extensions from the Chrome Web Store: ad blockers like uBlock Origin Lite, Dark Reader, translators and more. Find them in the new **Extensions** menu, pin your favorites next to the address bar, and manage them from Site Controls. Each Space keeps its own extensions.
+- **Sharper site icons.** Sites that block simple icon requests, like Crunchyroll, now show their real icon once you open them.
+- **Videos just play.** MP4/H.264 video and AAC audio, from the previous release, are part of 1.0.
 
 ## Install or update
 
-On preview.6 or later, choose **Derivative → Check for Updates…**. For a manual installation, quit Derivative, open the DMG, and drag Derivative to Applications, replacing the existing app. Existing browsing data is kept. Users on preview.5 or earlier need this one manual installation to enable in-app updates.
+Choose **Derivative → Check for Updates…**, or click the Update button in the sidebar. For a manual installation, quit Derivative, open the DMG, and drag Derivative to Applications, replacing the existing app. Your Spaces, tabs and sign-ins are kept.
 
 The application and DMG are Developer ID signed and notarized by Apple, with tickets attached. macOS may still show its normal downloaded-app confirmation.
 
 The ZIP is an alternative to the DMG. `SHA256SUMS` verifies the DMG, ZIP, and `build-info.json`; the manifest identifies the source commit, engine, signing team, and notarization submissions.
 
-## Limits
+## Known limits
 
-DRM (Netflix, Disney+, Spotify) is not supported yet. Extensions and sync are not implemented. This remains an early development preview.
+- Extension panels can't tell which site you're on, so per-site buttons inside them (like "disable on this site") don't work yet. The extension itself still works on every page.
+- The Chrome Web Store opens in its own window and suggests switching to Chrome. You can ignore that.
+- DRM video (Netflix, Disney+, Spotify) and sync are not supported yet.
