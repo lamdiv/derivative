@@ -68,6 +68,11 @@ try{
   await waitFor(async()=>(await snapshot()).peekTitle==='Page /peek2','peek 2 did not load');
   await command(driver,'peek.keep');
   await waitFor(async()=>{const s=await snapshot();return !s.peekOpen&&s.state.tabs.length===count+1&&s.state.tabs.find(t=>t.id===s.state.activeTabId)?.url===address+'/peek2';},'peek keep');
+  // A kept peek is a normal tab: closing it removes it from the sidebar.
+  {const kept=(await snapshot()).state.activeTabId;await command(driver,'closeTab',{id:kept});
+  await waitFor(async()=>{const s=await snapshot();return s.state.tabs.length===count&&!s.state.tabs.some(t=>t.id===kept);},'kept peek tab did not close');
+  await command(driver,'peek.open',{url:address+'/peek2'});await waitFor(async()=>(await snapshot()).peekTitle==='Page /peek2','peek 2 did not reload');
+  await command(driver,'peek.keep');await waitFor(async()=>{const s=await snapshot();return !s.peekOpen&&s.state.tabs.length===count+1;},'second peek keep');}
   // Dragging a sidebar tab onto the page splits it beside the current tab.
   {const tabs=(await snapshot()).state.tabs;const a=tabs.find(t=>t.url===address+'/fresh'),b=tabs.find(t=>t.url===address+'/other');
   await command(driver,'selectTab',{id:a.id});await command(driver,'dragTab',{id:b.id});

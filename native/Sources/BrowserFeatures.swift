@@ -541,7 +541,8 @@ import SwiftUI
 }
 @_cdecl("DerivativePageFocused") @MainActor func pageFocused(_ id: UnsafePointer<CChar>) {
     let id = String(cString: id)
-    if id.hasPrefix("peek-") { return }  // The peek card takes focus without becoming the selected tab.
+    // The peek card takes focus without becoming the selected tab (a kept peek is a normal tab).
+    if id.hasPrefix("peek-"), currentController?.store.state.tabs.contains(where: { $0.id == id }) != true { return }
     currentController?.selectTab(id)
 }
 
