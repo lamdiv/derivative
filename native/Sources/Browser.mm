@@ -653,6 +653,51 @@ class InternalPageClient final : public CefClient, public CefLifeSpanHandler,
   IMPLEMENT_REFCOUNTING(InternalPageClient);
 };
 
+// Renders an extension's action popup (chrome-extension:// page) in the Space's
+// context. Web links it opens become Derivative tabs instead of new windows.
+class ExtensionPopupClient final : public CefClient, public CefLifeSpanHandler,
+    public CefRequestHandler, public CefDisplayHandler {
+ public:
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool) override {
+    if (!frame->IsMain()) return false;
+    CefURLParts parts;
+    if (!CefParseURL(request->GetURL(), parts)) return true;
+    if (CefString(&parts.scheme) == "chrome-extension") return false;
+    if (IsWebsite(request->GetURL())) DerivativeExtensionOpenLink(request->GetURL().ToString().c_str());
+    return true;
+  }
+  bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString& url, WindowOpenDisposition, bool) override {
+    if (IsWebsite(url)) DerivativeExtensionOpenLink(url.ToString().c_str());
+    return true;
+  }
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString& url, const CefString&, WindowOpenDisposition, bool,
+      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
+    if (IsWebsite(url)) DerivativeExtensionOpenLink(url.ToString().c_str());
+    return true;
+  }
+  void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
+    if (internalPages.count("extension-popup")) internalPages.at("extension-popup")->GetHost()->CloseBrowser(true);
+    internalPages["extension-popup"] = browser;
+    browser->GetHost()->SetAutoResizeEnabled(true, CefSize(40, 40), CefSize(800, 600));
+    if (quitting) browser->GetHost()->CloseBrowser(true);
+  }
+  bool OnAutoResize(CefRefPtr<CefBrowser> browser, const CefSize& size) override {
+    auto found = internalPages.find("extension-popup");
+    if (found != internalPages.end() && found->second->GetIdentifier() == browser->GetIdentifier()) DerivativeExtensionPopupResized(size.width, size.height);
+    return true;
+  }
+  void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+    auto found = internalPages.find("extension-popup");
+    if (found != internalPages.end() && found->second->GetIdentifier() == browser->GetIdentifier()) internalPages.erase(found);
+    FinishIfClosed();
+  }
+ private:
+  IMPLEMENT_REFCOUNTING(ExtensionPopupClient);
+};
+
 class BrowserApp final : public CefApp, public CefBrowserProcessHandler {
  public:
   CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
@@ -970,6 +1015,23 @@ extern "C" bool DerivativeOpenInternalPage(const char* space, const char* name, 
   info.hidden = getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
   CefBrowserSettings settings;
   return CefBrowserHost::CreateBrowser(info, new InternalPageClient(key, name ? name : ""), url, settings, nullptr, context);
+}
+extern "C" bool DerivativeShowExtensionPopup(const char* space, const char* url, void* view) {
+  CEF_REQUIRE_UI_THREAD();
+  if (quitting || !space || !url || !view) return false;
+  auto context = Context(space); if (!context) return false;
+  CefURLParts parts;
+  if (!CefParseURL(url, parts) || CefString(&parts.scheme) != "chrome-extension") return false;
+  DerivativeCloseExtensionPopup();
+  NSView* parent = (__bridge NSView*)view;
+  CefWindowInfo info;
+  info.SetAsChild(CAST_NSVIEW_TO_CEF_WINDOW_HANDLE(parent), CefRect(0, 0, parent.bounds.size.width, parent.bounds.size.height));
+  info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+  CefBrowserSettings settings;
+  return CefBrowserHost::CreateBrowser(info, new ExtensionPopupClient(), url, settings, nullptr, context);
+}
+extern "C" void DerivativeCloseExtensionPopup() {
+  if (auto found = internalPages.find("extension-popup"); found != internalPages.end()) found->second->GetHost()->CloseBrowser(true);
 }
 extern "C" bool DerivativeImportPasswords(const char* space, const char* name, const char* path, const char* token) {
   const std::string profile(space);

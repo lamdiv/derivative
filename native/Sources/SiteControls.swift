@@ -18,6 +18,7 @@ struct SidebarAddressBar: View {
                     .background(addressHovered ? model.wash : .clear, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())
             }.buttonStyle(SidebarImmediateButtonStyle()).onHover { addressHovered = $0 }
                 .accessibilityLabel("Edit address").help(model.address+" · ⌘L")
+            ForEach(model.pinnedExtensionItems) { item in ExtensionIconButton(model: model, item: item) }
             AddressAction(icon: copiedURL == model.address ? "checkmark" : "link", title: copiedURL == model.address ? "Link copied" : "Copy link", wash: model.wash) {
                 model.send("copy"); copiedURL = model.address
             }
@@ -27,6 +28,10 @@ struct SidebarAddressBar: View {
                 SiteControlsPanel(model: model)
             }
         }.padding(.trailing, 5).derivativeGlass(model, radius: 12, kind: .control)
+            .popover(isPresented: Binding(get: { model.extensionPopupID != nil && model.extensionPopupAnchor == "address" },
+                                          set: { if !$0 { model.send("extension.close") } }), arrowEdge: .trailing) {
+                ExtensionPopupView(model: model)
+            }
             .task(id: copiedURL) {
                 guard copiedURL != nil else { return }
                 do { try await Task.sleep(for: .seconds(1.5)) } catch { return }
@@ -106,6 +111,7 @@ private struct SiteControlsPanel: View {
                     }
                 }
             }
+            if model.store.space.id != "private" { SiteControlsExtensions(model: model) }
             Divider().opacity(0.3)
             HStack {
                 Label(secure ? "Secure" : "Not secure", systemImage: secure ? "lock.fill" : "lock.open")

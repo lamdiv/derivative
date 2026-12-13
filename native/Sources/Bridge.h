@@ -68,6 +68,11 @@ void DerivativeTabSlept(const char* id);
 void DerivativeProbeAudio(void);
 void DerivativeSetTabMuted(const char* id, bool muted);
 void DerivativeTabAudio(const char* id, bool audible, bool muted);
+// Extension popups render in a native popover; links they open become tabs in the Space.
+bool DerivativeShowExtensionPopup(const char* space, const char* url, void* view);
+void DerivativeCloseExtensionPopup(void);
+void DerivativeExtensionPopupResized(int width, int height);
+void DerivativeExtensionOpenLink(const char* url);
 #ifdef __cplusplus
 }
 #endif

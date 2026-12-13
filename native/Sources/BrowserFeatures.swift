@@ -190,6 +190,18 @@ import SwiftUI
             guard let space = store.state.spaces.first(where: { $0.id == (id.isEmpty ? store.state.activeSpaceId : id) }) else { return }
             let opened = space.id.withCString { id in space.name.withCString { name in DerivativeOpenPasswords(id, name) } }
             if !opened { model.error = "Couldn't open Password Manager. Please try again." }
+        case "extension.open":
+            guard let item = model.extensions.first(where: { $0.id == id }) else { return }
+            model.siteControlsOpen = false
+            model.extensionPopupAnchor = model.pinnedExtensions.contains(item.id) && !sidebar.isHidden ? "pinned" : "address"
+            if model.extensionPopupID != id { model.extensionPopupSize = CGSize(width: 320, height: 200) }
+            model.extensionPopupID = id
+        case "extension.close": model.extensionPopupID = nil
+        case "extension.pin":
+            let space = store.space.id
+            var pinned = model.pinnedExtensions.filter { $0 != id }
+            if values["pinned"] == "true" { pinned.append(id) }
+            model.pinnedExtensions = pinned; ExtensionCatalog.setPinned(pinned, space: space)
         case "extensions.store", "extensions.manage":
             // Extensions install per Space, from a store window tied to the active Space.
             let space = store.space
