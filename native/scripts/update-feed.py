@@ -80,7 +80,7 @@ def verify_delta(tools, old_dmg, new_dmg, delta):
         subprocess.run(['xcrun', 'stapler', 'validate', after], check=True)
 
 
-def generate(version, delta_from=None, no_delta=False):
+def generate(version, delta_from=None, no_delta=False, compression=None):
     release = json.loads((ROOT / 'release.json').read_text())
     if version != release['version']:
         raise RuntimeError('Release must match native/release.json')
@@ -104,7 +104,8 @@ def generate(version, delta_from=None, no_delta=False):
         if previous:
             shutil.copy2(previous[1], work / previous[1].name)
         subprocess.run([tools / 'generate_appcast', '--account', LOCK['keychainAccount'],
-                        '--maximum-deltas', '1' if previous else '0', '--download-url-prefix',
+                        '--maximum-deltas', '1' if previous else '0',
+                        *(['--delta-compression', compression] if compression else []), '--download-url-prefix',
                         f'https://github.com/lamdiv/derivative/releases/download/v{version}/',
                         '--full-release-notes-url', f'https://github.com/lamdiv/derivative/releases/tag/v{version}',
                         '--link', 'https://derivativebrowser.com', work], check=True)
@@ -149,6 +150,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--version', default=json.loads((ROOT / 'release.json').read_text())['version'])
     parser.add_argument('--delta-from', help='Earlier release version to build a delta update from (default: the newest notarized one in release/)')
+    parser.add_argument('--delta-compression', help='Sparkle delta compression (lzma, lzfse, lz4); try another if the default fails to verify')
     parser.add_argument('--no-delta', action='store_true', help='Publish only the full update (when Sparkle cannot build a delta)')
     arguments = parser.parse_args()
-    generate(arguments.version, arguments.delta_from, arguments.no_delta)
+    generate(arguments.version, arguments.delta_from, arguments.no_delta, arguments.delta_compression)
