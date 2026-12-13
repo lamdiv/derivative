@@ -48,6 +48,20 @@ import ImageIO
         darkMarks[key] = result
         return result
     }
+    static let updated = Notification.Name("DerivativeFaviconUpdated")
+    /// Accept the icon Chromium loaded for an open page. It replaces our own
+    /// guess only when that is missing or smaller.
+    func store(page value: String, png: Data) {
+        guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return }
+        origin.path = "/"; origin.query = nil
+        guard let root = origin.url, let source = CGImageSourceCreateWithData(png as CFData, nil),
+              let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
+        let key = root.absoluteString as NSString
+        if let existing = images.object(forKey: key), existing.size.width >= CGFloat(cg.width) { return }
+        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        images.setObject(image, forKey: key, cost: cg.width * cg.height * 4); failures.removeObject(forKey: key)
+        NotificationCenter.default.post(name: Self.updated, object: root.absoluteString)
+    }
     func cachedImage(for value: String) -> NSImage? {
         guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return nil }
         origin.path = "/"; origin.query = nil

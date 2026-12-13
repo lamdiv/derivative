@@ -143,6 +143,23 @@ void FinishIfClosed() {
     CefPostTask(TID_UI, new QuitTask());
   }
 }
+class PageFaviconCallback final : public CefDownloadImageCallback {
+ public:
+  explicit PageFaviconCallback(std::string page) : page_(std::move(page)) {}
+  void OnDownloadImageFinished(const CefString&, int status, CefRefPtr<CefImage> image) override {
+    if (status < 200 || status >= 300 || !image || image->IsEmpty()) return;
+    int width = 0, height = 0;
+    auto png = image->GetAsPNG(2.0f, true, width, height);
+    if (!png || !png->GetSize()) return;
+    std::vector<unsigned char> bytes(png->GetSize());
+    png->GetData(bytes.data(), bytes.size(), 0);
+    DerivativePageFavicon(page_.c_str(), bytes.data(), static_cast<int>(bytes.size()));
+  }
+ private:
+  const std::string page_;
+  IMPLEMENT_REFCOUNTING(PageFaviconCallback);
+};
+
 class BrowserClient final : public CefClient, public WebContextMenus, public CefLifeSpanHandler,
     public CefDisplayHandler, public CefLoadHandler, public CefKeyboardHandler,
     public CefRequestHandler, public CefDownloadHandler, public CefJSDialogHandler, public CefFocusHandler, public CefPermissionHandler,
@@ -377,6 +394,12 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   void OnStatusMessage(CefRefPtr<CefBrowser>, const CefString& value) override {
     const std::string text = value.ToString();
     DerivativeLinkHover(id_.c_str(), text.size() > 2048 ? text.substr(0, 2048).c_str() : text.c_str());
+  }
+  void OnFaviconURLChange(CefRefPtr<CefBrowser> browser, const std::vector<CefString>& icons) override {
+    if (icons.empty() || !IsWebsite(icons.front())) return;
+    const std::string page = browser->GetMainFrame()->GetURL().ToString();
+    if (!IsWebsite(page)) return;
+    browser->GetHost()->DownloadImage(icons.front(), true, 64, false, new PageFaviconCallback(page));
   }
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
     auto found = pages.find(id_); if (found == pages.end()) return;
