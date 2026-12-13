@@ -44,6 +44,25 @@ import QuartzCore
     var searchEditsCurrent = false
     var monitor: Any?
     var hideWork: DispatchWorkItem?
+    private var extensionTimer: Timer?
+    private var extensionStamp = ""
+    /// Chromium installs extensions from its own store window, so watch the
+    /// Space profile (a cheap file-date check) and refresh when it changes.
+    func startExtensionWatch() {
+        refreshExtensions()
+        extensionTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.refreshExtensions() } }
+    }
+    func refreshExtensions() {
+        let space = store.space.id
+        let stamp = space + "|" + (ExtensionCatalog.stamp(space).map { String($0.timeIntervalSince1970) } ?? "")
+        guard stamp != extensionStamp else { return }
+        extensionStamp = stamp
+        let items = ExtensionCatalog.load(space)
+        if model.extensions != items { model.extensions = items }
+        let pinned = ExtensionCatalog.pinned(space).filter { id in items.contains { $0.id == id } }
+        if model.pinnedExtensions != pinned { model.pinnedExtensions = pinned }
+        if let open = model.extensionPopupID, !items.contains(where: { $0.id == open }) { model.extensionPopupID = nil }
+    }
     var sidebarHiding = false
     var sidebarTransitioning = false
     var sidebarAnimation = 0
@@ -202,6 +221,7 @@ import QuartzCore
     func bootstrap(_ startup: String) {
         ready = true
         BrowserUpdater.shared.start()
+        startExtensionWatch()
         if store.state.preferences.restoreSession {
             closedTabs = store.state.closedTabs ?? []
             if let pair = store.state.split, pair.count == 2, pair.contains(store.state.activeTabId ?? "") {
@@ -549,6 +569,9 @@ import QuartzCore
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { restoreWindowControl(); return true }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     @objc func separateSplit() { perform("split.close", [:]) }
+    @objc func getExtensions() { perform("extensions.store") }
+    @objc func openExtensionFromMenu(_ item: NSMenuItem) { if let id = item.representedObject as? String { perform("extension.open", ["id": id]) } }
+    @objc func manageExtensions() { perform("extensions.manage") }
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action == #selector(separateSplit) ? model.splitIDs.count == 2 : true }
     private func installMenu() {
         let menu = NSMenu()
@@ -569,6 +592,7 @@ import QuartzCore
         for (label, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] { edit.submenu?.addItem(withTitle: label, action: Selector(action), keyEquivalent: key) }
         menu.addItem(edit)
         section("View", [("Toggle Sidebar", #selector(toggleSidebar), "s"), ("Pin Tab", #selector(pinActiveTab), "d"), ("Reload", #selector(reload), "r"), ("Zoom In", #selector(zoomInPage), "="), ("Zoom Out", #selector(zoomOutPage), "-"), ("Actual Size", #selector(resetPageZoom), "0"), ("Back", #selector(back), "["), ("Forward", #selector(forward), "]")])
+        section("Extensions", [("Get Extensions…", #selector(getExtensions), ""), ("Manage Extensions…", #selector(manageExtensions), "")])
         section("Window", [("Minimize", #selector(minimizeWindowControl), "m"), ("Zoom", #selector(zoomWindowControl), ""), ("Bring to Front", #selector(restoreWindowControl), "")])
         let fullscreen = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullscreen.target = window; fullscreen.keyEquivalentModifierMask = [.control, .command]
@@ -578,9 +602,32 @@ import QuartzCore
         let privateItem = NSMenuItem(title: "New Private Tab", action: #selector(openPrivate), keyEquivalent: "n"); privateItem.target = self; privateItem.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(privateItem, at: 1)
         let reopen = NSMenuItem(title: "Reopen Closed Tab", action: #selector(reopenTab), keyEquivalent: "t"); reopen.target = self; reopen.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(reopen, at: 2)
         menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(.separator(), at: 3)
+        let extensionsMenu = menu.items.first(where: { $0.submenu?.title == "Extensions" })?.submenu
+        extensionsMenu?.delegate = extensionsMenuDelegate
+        extensionsMenuDelegate.controller = self
         NSApp.mainMenu = menu
     }
 }
+
+/// Rebuilds the installed-extension items each time the Extensions menu opens.
+@MainActor final class ExtensionsMenuDelegate: NSObject, NSMenuDelegate {
+    weak var controller: BrowserController?
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        MainActor.assumeIsolated {
+            while menu.items.count > 2 { menu.removeItem(at: 2) }
+            guard let controller, !controller.model.extensions.isEmpty else { return }
+            menu.addItem(.separator())
+            for item in controller.model.extensions {
+                let entry = NSMenuItem(title: item.name, action: #selector(BrowserController.openExtensionFromMenu(_:)), keyEquivalent: "")
+                entry.target = controller; entry.representedObject = item.id
+                if let icon = item.icon { icon.size = NSSize(width: 16, height: 16); entry.image = icon }
+                entry.isEnabled = item.enabled
+                menu.addItem(entry)
+            }
+        }
+    }
+}
+@MainActor let extensionsMenuDelegate = ExtensionsMenuDelegate()
 
 @MainActor var currentController: BrowserController?
 @_cdecl("DerivativeCreateWindow") @MainActor func createWindow() -> UnsafeMutableRawPointer {
@@ -606,6 +653,14 @@ import QuartzCore
     } else {
         controller.store.open(String(cString: url), spaceId: tab.spaceId); controller.showActive()
     }
+}
+@_cdecl("DerivativeExtensionPopupResized") @MainActor func extensionPopupResized(_ width: Int32, _ height: Int32) {
+    currentController?.model.extensionPopupSize = CGSize(width: min(max(CGFloat(width), 40), 800), height: min(max(CGFloat(height), 40), 600))
+}
+@_cdecl("DerivativeExtensionOpenLink") @MainActor func extensionOpenLink(_ url: UnsafePointer<CChar>) {
+    guard let controller = currentController else { return }
+    controller.model.extensionPopupID = nil
+    controller.store.open(String(cString: url)); controller.showActive()
 }
 @_cdecl("DerivativeShowError") @MainActor func showError(_ message: UnsafePointer<CChar>) { currentController?.model.error = String(cString: message) }
 @_cdecl("DerivativeShortcut") @MainActor func shortcut(_ key: Int32) {

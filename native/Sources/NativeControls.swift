@@ -71,6 +71,13 @@ struct BrowserDownload: Identifiable {
         DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: work)
     }
     @Published var siteControlsOpen = false
+    @Published var extensions: [InstalledExtension] = []
+    @Published var pinnedExtensions: [String] = []
+    @Published var extensionPopupID: String?
+    /// "pinned" anchors the popup to its address-bar icon, "address" to the address bar.
+    @Published var extensionPopupAnchor = "address"
+    @Published var extensionPopupSize = CGSize(width: 320, height: 200)
+    var pinnedExtensionItems: [InstalledExtension] { pinnedExtensions.compactMap { id in extensions.first { $0.id == id } } }
     @Published var pageZoom = 100
     @Published var zoomIndicatorVisible = false
     @Published var clearingTabs = false
