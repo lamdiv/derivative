@@ -160,7 +160,10 @@ struct SiteIcon: View {
                 }
                 guard !Task.isCancelled else { return }
                 let loaded = await FaviconLoader.shared.image(for: url)
-                if !Task.isCancelled { icon = loaded }
+                if !Task.isCancelled, icon == nil || loaded != nil { icon = loaded }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: FaviconLoader.updated)) { _ in
+                if allowsNetwork, let fresh = FaviconLoader.shared.cachedImage(for: url), fresh !== icon { icon = fresh }
             }
     }
 }

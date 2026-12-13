@@ -73,6 +73,9 @@ bool DerivativeShowExtensionPopup(const char* space, const char* url, void* view
 void DerivativeCloseExtensionPopup(void);
 void DerivativeExtensionPopupResized(int width, int height);
 void DerivativeExtensionOpenLink(const char* url);
+// The icon a loaded page declares, fetched by Chromium itself (it gets past bot checks
+// that block our plain favicon requests). PNG bytes, keyed by the page's URL.
+void DerivativePageFavicon(const char* url, const unsigned char* png, int length);
 #ifdef __cplusplus
 }
 #endif

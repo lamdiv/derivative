@@ -662,6 +662,9 @@ import QuartzCore
     controller.model.extensionPopupID = nil
     controller.store.open(String(cString: url)); controller.showActive()
 }
+@_cdecl("DerivativePageFavicon") @MainActor func pageFavicon(_ url: UnsafePointer<CChar>, _ png: UnsafePointer<UInt8>, _ length: Int32) {
+    FaviconLoader.shared.store(page: String(cString: url), png: Data(bytes: png, count: Int(length)))
+}
 @_cdecl("DerivativeShowError") @MainActor func showError(_ message: UnsafePointer<CChar>) { currentController?.model.error = String(cString: message) }
 @_cdecl("DerivativeShortcut") @MainActor func shortcut(_ key: Int32) {
     guard let controller = currentController else { return }
