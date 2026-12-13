@@ -549,6 +549,8 @@ import QuartzCore
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { restoreWindowControl(); return true }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     @objc func separateSplit() { perform("split.close", [:]) }
+    @objc func getExtensions() { perform("extensions.store") }
+    @objc func manageExtensions() { perform("extensions.manage") }
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action == #selector(separateSplit) ? model.splitIDs.count == 2 : true }
     private func installMenu() {
         let menu = NSMenu()
@@ -569,6 +571,7 @@ import QuartzCore
         for (label, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] { edit.submenu?.addItem(withTitle: label, action: Selector(action), keyEquivalent: key) }
         menu.addItem(edit)
         section("View", [("Toggle Sidebar", #selector(toggleSidebar), "s"), ("Pin Tab", #selector(pinActiveTab), "d"), ("Reload", #selector(reload), "r"), ("Zoom In", #selector(zoomInPage), "="), ("Zoom Out", #selector(zoomOutPage), "-"), ("Actual Size", #selector(resetPageZoom), "0"), ("Back", #selector(back), "["), ("Forward", #selector(forward), "]")])
+        section("Extensions", [("Get Extensions…", #selector(getExtensions), ""), ("Manage Extensions…", #selector(manageExtensions), "")])
         section("Window", [("Minimize", #selector(minimizeWindowControl), "m"), ("Zoom", #selector(zoomWindowControl), ""), ("Bring to Front", #selector(restoreWindowControl), "")])
         let fullscreen = NSMenuItem(title: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
         fullscreen.target = window; fullscreen.keyEquivalentModifierMask = [.control, .command]

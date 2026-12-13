@@ -603,6 +603,12 @@ class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
   IMPLEMENT_REFCOUNTING(PasswordManagerClient);
 };
 
+// The Chrome Web Store installs extensions only in a Chrome-style window, which
+// macOS can't embed in our page area, so it opens in its own window like Settings.
+bool IsExtensionStore(const CefURLParts& parts) {
+  return CefString(&parts.scheme) == "https" && CefString(&parts.host) == "chromewebstore.google.com";
+}
+
 class InternalPageClient final : public CefClient, public CefLifeSpanHandler,
     public CefRequestHandler, public CefDisplayHandler {
  public:
@@ -621,7 +627,7 @@ class InternalPageClient final : public CefClient, public CefLifeSpanHandler,
       browser->GetMainFrame()->LoadURL(url);
       return true;
     }
-    return scheme != "chrome" && scheme != "devtools";
+    return scheme != "chrome" && scheme != "devtools" && !IsExtensionStore(parts);
   }
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString&, WindowOpenDisposition, bool) override { return true; }
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, WindowOpenDisposition, bool,
@@ -952,7 +958,8 @@ extern "C" bool DerivativeOpenInternalPage(const char* space, const char* name, 
   const std::string profile(space);
   auto context = Context(profile); if (!context) return false;
   CefURLParts parts;
-  if (!CefParseURL(url, parts) || CefString(&parts.scheme) != "chrome" || CefString(&parts.host).empty()) return false;
+  if (!CefParseURL(url, parts) || CefString(&parts.host).empty()) return false;
+  if (CefString(&parts.scheme) != "chrome" && !IsExtensionStore(parts)) return false;
   const std::string key = profile + "|" + std::string(url);
   if (auto found = internalPages.find(key); found != internalPages.end()) {
     NSView* view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(found->second->GetHost()->GetWindowHandle());
