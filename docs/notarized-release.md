@@ -1,12 +1,11 @@
-# Derivative 1.0.0
+# Derivative 1.0.0 (2)
 
-Derivative 1.0. Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
+A fix-up for Derivative 1.0. Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
-## New in 1.0
+## Fixes
 
-- **Extensions.** Install extensions from the Chrome Web Store: ad blockers like uBlock Origin Lite, Dark Reader, translators and more. Find them in the new **Extensions** menu, pin your favorites next to the address bar, and manage them from Site Controls. Each Space keeps its own extensions.
-- **Sharper site icons.** Sites that block simple icon requests, like Crunchyroll, now show their real icon once you open them.
-- **Videos just play.** MP4/H.264 video and AAC audio, from the previous release, are part of 1.0.
+- **Clear works again.** Tabs you kept from a Shift-click peek can now be closed, with Clear or with the ×.
+- **Updates show up sooner.** Derivative looks for new versions every hour and when you come back to it, so the sidebar Update button appears soon after a release.
 
 ## Install or update
 

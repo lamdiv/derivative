@@ -29,7 +29,7 @@ def main():
     parser.add_argument('--notary-profile', help='Existing notarytool Keychain profile; never a password')
     parser.add_argument('--resume', action='store_true', help='Resume preserved signing/notarization staging')
     args = parser.parse_args()
-    if not re.fullmatch(r'\d+\.\d+\.\d+(-preview\.\d+)?', args.version):
+    if not re.fullmatch(r'\d+\.\d+\.\d+(-preview\.\d+|-\d+)?', args.version):
         parser.error('Use a version such as 1.0.0')
     signed = bool(args.identity)
     if signed != bool(args.notary_profile):

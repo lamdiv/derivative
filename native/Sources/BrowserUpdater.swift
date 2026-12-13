@@ -49,9 +49,9 @@ import SwiftUI
         updater.checkForUpdatesInBackground()
     }
 
-    /// "0.1.0-preview.11" reads as "0.1.0 (11)": no "preview" in what people see.
+    /// "0.1.0-preview.11" reads as "0.1.0 (11)" and "1.0.0-2" as "1.0.0 (2)": no "preview" in what people see.
     static func publicVersion(_ version: String) -> String {
-        guard let range = version.range(of: "-preview.") else { return version }
+        guard let range = version.range(of: "-preview.") ?? version.range(of: "-") else { return version }
         return "\(version[..<range.lowerBound]) (\(version[range.upperBound...]))"
     }
 
@@ -99,7 +99,7 @@ struct BrowserUpdateSettings: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Version " + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
+                Text("Version " + BrowserUpdater.publicVersion(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""))
                     .font(.system(size: 11)).foregroundStyle(.secondary)
                 Spacer()
                 Button("Check for Updates…") { updater.checkForUpdates(nil) }
