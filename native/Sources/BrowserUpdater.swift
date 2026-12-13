@@ -30,14 +30,23 @@ import SwiftUI
               ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_TEST_DIRECTORY"] == nil else { return }
         started = true
         controller.startUpdater()
-        // Look soon after launch and then every few hours, so new versions show
-        // up quickly as a quiet sidebar button rather than a window.
-        controller.updater.updateCheckInterval = 4 * 60 * 60
-        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in
-            // Respect "Check for updates automatically" being turned off.
-            guard let self, self.controller.updater.automaticallyChecksForUpdates, self.controller.updater.canCheckForUpdates else { return }
-            self.controller.updater.checkForUpdatesInBackground()
+        // Look soon after launch, every hour (Sparkle's minimum), and whenever
+        // Derivative comes back to the front after a while, so a new version
+        // shows up quickly as a quiet sidebar button rather than a window.
+        controller.updater.updateCheckInterval = 60 * 60
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) { [weak self] in self?.checkQuietly(olderThan: 0) }
+        NotificationCenter.default.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.checkQuietly(olderThan: 30 * 60) }
         }
+    }
+
+    /// A background check, unless one ran recently, one is running, or an update is already waiting.
+    private func checkQuietly(olderThan age: TimeInterval) {
+        let updater = controller.updater
+        // Respect "Check for updates automatically" being turned off.
+        guard updater.automaticallyChecksForUpdates, updater.canCheckForUpdates, availableVersion == nil else { return }
+        if let last = updater.lastUpdateCheckDate, Date().timeIntervalSince(last) < age { return }
+        updater.checkForUpdatesInBackground()
     }
 
     /// "0.1.0-preview.11" reads as "0.1.0 (11)": no "preview" in what people see.

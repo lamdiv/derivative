@@ -359,7 +359,8 @@ import QuartzCore
     }
     func closeTab(_ id: String) { id.withCString { DerivativeClosePage($0) } }
     func tabClosed(_ id: String) {
-        if id.hasPrefix("peek-") { if id == peekTab?.id { closePeek(keep: false) }; return }
+        // A peek that was kept became a normal tab and keeps its "peek-" id.
+        if id.hasPrefix("peek-"), !store.state.tabs.contains(where: { $0.id == id }) { if id == peekTab?.id { closePeek(keep: false) }; return }
         if let placement = pendingMoves.removeValue(forKey: id) { placeTab(id, values: placement, afterClose: true); finishClearingTab(id); return }
         if let tab = store.state.tabs.first(where: { $0.id == id }), tab.spaceId != privateSpaceID {
             closedTabs.insert(tab, at: 0); closedTabs = Array(closedTabs.prefix(30))
