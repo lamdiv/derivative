@@ -37,6 +37,8 @@ def preflight(work):
     if free < 200 and not (work / 'chromium/src/out').exists():
         errors.append(f'Allow at least 200 GiB free for the initial checkout/build; available: {free:.1f} GiB.')
     if not shutil.which('node'): errors.append('Node.js is required for playback verification.')
+    if subprocess.run(['xcrun', 'metal', '--version'], capture_output=True).returncode:
+        errors.append('Install the Metal Toolchain: Xcode > Settings > Components > Metal Toolchain.')
     if not (REPO / 'node_modules/playwright').exists(): errors.append('Install project test dependencies with npm ci.')
     if LOCK['version'].split('+g')[1].split('+')[0] != CODECS['cefCommit'][:7]:
         errors.append('CEF and codec source locks do not match.')
@@ -62,6 +64,8 @@ def main():
         print('PASS: codec build prerequisites are available.')
         return
     work.mkdir(parents=True, exist_ok=True)
+    # Keep Spotlight from indexing millions of source files.
+    (work / '.metadata_never_index').touch()
     url = f'https://raw.githubusercontent.com/chromiumembedded/cef/{CODECS["cefCommit"]}/tools/automate/automate-git.py'
     data = urllib.request.urlopen(url, timeout=60).read()
     if hashlib.sha256(data).hexdigest() != CODECS['automateSha256']:
@@ -77,6 +81,14 @@ def main():
     depot = work / 'depot_tools'
     provenance = {**CODECS, 'depotToolsCommit': subprocess.check_output(['git', '-C', str(depot), 'rev-parse', 'HEAD'], text=True).strip()}
     (cef / 'derivative-build.json').write_text(json.dumps(provenance, indent=2)+'\n')
+    # The checkout can live on an external drive; keep only the small finished
+    # engine on this Mac so later builds work with the drive unplugged.
+    local = ROOT / '.cache/cef-codecs' / cef.name
+    if work.resolve() not in local.resolve().parents:
+        if local.exists(): shutil.rmtree(local)
+        local.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(cef, local, symlinks=True)
+        cef = local
     candidate = ROOT / 'build/codec-candidate'
     run(sys.executable, ROOT / 'scripts/build.py', '--cef-dir', cef, '--build-dir', candidate)
     app = candidate / 'Derivative.app'
