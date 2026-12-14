@@ -1,11 +1,13 @@
-# Derivative 1.0.0 (4)
+# Derivative 1.0.0 (5)
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
-## Fixes
+## What's new
 
-- **Enter searches what you type.** "Search for …" is now the first suggestion in ⌘T and the address bar, so it no longer disappears when many tabs and pages match. A typed address, a site that starts with your text ("yout" → YouTube) or a matching command still comes first.
-- **Site icons stay after a restart.** Icons for sites that block simple icon requests are now remembered, so favorites no longer fall back to a letter. Private Spaces are not remembered, and Clear cache removes them.
+- **Uploads accept every file type a site allows.** The file picker used to offer only the first type (on X, just ".pjp"). Picking several files, folders and "Save as" work too.
+- **Favorites fit 4 per row** at the normal sidebar width, and follow the width live as you resize, like Arc.
+- **Cleaner history.** Login, two-step verification and password-reset pages are no longer saved or suggested.
+- **Clearer address bar.** Long site names keep their beginning ("edgeframe.li…").
 
 ## Install or update
 
