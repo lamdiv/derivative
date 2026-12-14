@@ -49,14 +49,14 @@ class DistributionTests(unittest.TestCase):
             framework = frameworks / 'Chromium Embedded Framework.framework'
             framework.mkdir(parents=True)
             (framework / 'Chromium Embedded Framework').write_bytes(bytes.fromhex('cffaedfe'))
-            for bundle, name in [(app, 'Derivative')] + [(frameworks / f'Derivative Helper{role}.app', f'Derivative Helper{role}') for role in signing.HELPER_ROLES]:
+            for bundle, name in [(app, 'Derivative')] + [(frameworks / f'{signing.HELPER_NAME}{role}.app', f'{signing.HELPER_NAME}{role}') for role in signing.HELPER_ROLES]:
                 executable = bundle / 'Contents/MacOS' / name
                 executable.parent.mkdir(parents=True)
                 executable.write_bytes(bytes.fromhex('cffaedfe'))
                 (bundle / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable': name}))
             plan = signing.signing_plan(app)
             self.assertEqual([path.name for path, kind in plan if kind == 'jit'],
-                             ['Derivative Helper (GPU).app', 'Derivative Helper (Renderer).app'])
+                             ['Calculus (GPU).app', 'Calculus (Renderer).app'])
             self.assertEqual(plan[-1], (app.resolve(), 'app'))
             self.assertFalse(any('disable-library-validation' in key or 'get-task-allow' in key
                                  for values in signing.ENTITLEMENTS.values() for key in values))

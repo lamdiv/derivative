@@ -37,7 +37,7 @@ class EngineIdentityTests(unittest.TestCase):
 class AppBundlePrivacyTests(unittest.TestCase):
     def test_browser_and_helpers_declare_bluetooth_purpose(self):
         with tempfile.TemporaryDirectory() as directory:
-            for name, extra in [('Derivative', {'NSPrincipalClass': 'DerivativeApplication'}), ('Derivative Helper', {'LSUIElement': True})]:
+            for name, extra in [('Derivative', {'NSPrincipalClass': 'DerivativeApplication'}), ('Calculus', {'LSUIElement': True})]:
                 with self.subTest(executable=name):
                     path = Path(directory) / 'Info.plist'
                     build.write_app_info(path, 'app.derivative.test', name, extra)

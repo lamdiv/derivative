@@ -135,8 +135,10 @@ def main():
     shutil.copy2(sparkle / 'LICENSE', contents / 'Resources/ThirdParty/Sparkle-LICENSE.txt')
     write_app_info(contents / 'Info.plist', 'app.derivative.browser.native', 'Derivative',
          {'SUFeedURL': SPARKLE['feedURL'], 'SUPublicEDKey': SPARKLE['publicEDKey'], 'SURequireSignedFeed': True, 'SUEnableAutomaticChecks': True, 'SUVerifyUpdateBeforeExtraction': True, 'SUSendProfileInfo': False, 'UTExportedTypeDeclarations': [{'UTTypeIdentifier': 'app.derivative.browser.item', 'UTTypeConformsTo': ['public.data'], 'UTTypeDescription': 'Derivative sidebar item'}], 'NSPrincipalClass': 'DerivativeApplication', 'CFBundleIconFile': 'Derivative.icns', 'NSCameraUsageDescription': 'Allow websites you approve to use your camera.', 'NSMicrophoneUsageDescription': 'Allow websites you approve to use your microphone.', 'NSLocationWhenInUseUsageDescription': 'Allow websites you approve to use your location.', 'CFBundleURLTypes': [{'CFBundleURLName': 'Web site URL', 'CFBundleURLSchemes': ['http', 'https']}]})
+    # Helpers were called "Derivative Helper…" before 1.0.0 (6); drop stale bundles from older builds.
+    for stale in (contents / 'Frameworks').glob('Derivative Helper*.app'): shutil.rmtree(stale)
     for suffix, identifier in [('', ''), (' (Alerts)', '.alerts'), (' (GPU)', '.gpu'), (' (Plugin)', '.plugin'), (' (Renderer)', '.renderer')]:
-        name = 'Derivative Helper' + suffix
+        name = 'Calculus' + suffix  # release_signing.HELPER_NAME; Browser.mm sets CEF's helper path to it
         helper = contents / 'Frameworks' / (name + '.app') / 'Contents'
         (helper / 'MacOS').mkdir(parents=True, exist_ok=True)
         shutil.copy2(BUILD / 'Helper', helper / 'MacOS' / name)
