@@ -1,10 +1,10 @@
-# Derivative 1.0.0 (7)
+# Derivative 1.0.0 (8)
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **Theme picker.** Give each Space any color: drag the dot across the color field, and press + to blend up to three colors. Pick light, dark or auto, and set the intensity with the wavy slider. Open it from the Space's ⋯ menu or by right-clicking a Space (Edit theme…), or in Settings → Appearance → Any color….
+- **Theme picker shows its colors.** The color field now shows every color, soft at the top and stronger below, so you can see where to drag. Built-in themes open with three dots to blend.
 
 ## Install or update
 
