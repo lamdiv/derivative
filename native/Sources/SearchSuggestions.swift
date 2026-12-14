@@ -23,6 +23,12 @@ let browserCommands: [(id: String, title: String, aliases: [String])] = [
     ("passwords", "Open passwords", ["password", "keychain"]),
     ("settings", "Open settings", ["preferences", "settings"]),
 ]
+/// True when the page's site (without "www.") starts with the typed text.
+private func siteStarts(_ url: String, _ needle: String) -> Bool {
+    guard !needle.isEmpty, var host = URL(string: url)?.host?.lowercased() else { return false }
+    if host.hasPrefix("www.") { host.removeFirst(4) }
+    return host.hasPrefix(needle)
+}
 func nativeSuggestions(_ query: String, state: SavedBrowserState) -> [SearchSuggestion] {
     var q = query.trimmingCharacters(in: .whitespacesAndNewlines)
     // "archive …" lists archived tabs, newest first, filtered by the rest.
@@ -63,8 +69,12 @@ func nativeSuggestions(_ query: String, state: SavedBrowserState) -> [SearchSugg
         for command in browserCommands where command.title.localizedCaseInsensitiveContains(q) || command.aliases.contains(where: { $0.localizedCaseInsensitiveContains(q) || (q.count >= 4 && q.localizedCaseInsensitiveContains($0)) }) {
             commands.append(SearchSuggestion(id: command.id, title: command.title, detail: "Command", url: "", kind: "command"))
         }
-        // A command whose title starts with the query wins the top spot.
-        if let first = commands.first, first.title.lowercased().hasPrefix(q.lowercased()), q.count >= 2 { results.insert(contentsOf: commands.prefix(3), at: 0) }
+        // A command whose title or an alias starts with the query wins the top spot ("dark" → Toggle dark mode).
+        let commandFirst = q.count >= 2 && commands.first.map { first in
+            first.title.lowercased().hasPrefix(q.lowercased()) ||
+            browserCommands.first(where: { $0.id == first.id })?.aliases.contains(where: { $0.hasPrefix(q.lowercased()) }) == true
+        } ?? false
+        if commandFirst { results.insert(contentsOf: commands.prefix(3), at: 0) }
         else { results.append(contentsOf: commands.prefix(2)) }
         var archived = 0
         for item in state.archive ?? [] where !results.contains(where: { $0.url == item.url }) && (item.title.localizedCaseInsensitiveContains(q) || item.url.localizedCaseInsensitiveContains(q)) {
@@ -73,7 +83,17 @@ func nativeSuggestions(_ query: String, state: SavedBrowserState) -> [SearchSugg
         }
         var search = URLComponents(string: state.preferences.searchEngine == "duckduckgo" ? "https://duckduckgo.com/" : "https://www.google.com/search")!
         search.queryItems = [URLQueryItem(name: "q", value: q)]
-        results.append(SearchSuggestion(id: "search", title: "Search for “\(q)”", detail: state.preferences.searchEngine == "google" ? "Google Search" : "DuckDuckGo", url: search.url!.absoluteString, kind: "search"))
+        let searchRow = SearchSuggestion(id: "search", title: "Search for “\(q)”", detail: state.preferences.searchEngine == "google" ? "Google Search" : "DuckDuckGo", url: search.url!.absoluteString, kind: "search")
+        // Enter should search for what was typed, as in Arc and Chrome: the search
+        // row comes right after a typed address or a matching command. A tab or
+        // page whose site starts with the text ("yout" → youtube.com) goes first.
+        var lead = results.prefix(while: { $0.kind == "url" || ($0.kind == "command" && commandFirst) }).count
+        let needle = q.lowercased()
+        if lead == 0, !needle.contains(where: \.isWhitespace),
+           let site = results.firstIndex(where: { ["tab", "history"].contains($0.kind) && siteStarts($0.url, needle) }) {
+            results.insert(results.remove(at: site), at: 0); lead = 1
+        }
+        results.insert(searchRow, at: lead)
     }
     return Array(results.prefix(8))
 }
