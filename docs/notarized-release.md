@@ -1,13 +1,10 @@
-# Derivative 1.0.0 (5)
+# Derivative 1.0.0 (6)
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **Uploads accept every file type a site allows.** The file picker used to offer only the first type (on X, just ".pjp"). Picking several files, folders and "Save as" work too.
-- **Favorites fit 4 per row** at the normal sidebar width, and follow the width live as you resize, like Arc.
-- **Cleaner history.** Login, two-step verification and password-reset pages are no longer saved or suggested.
-- **Clearer address bar.** Long site names keep their beginning ("edgeframe.li…").
+- **Meet Calculus.** Derivative's helper processes now show up in Activity Monitor as **Calculus**, **Calculus (Renderer)** for web pages and **Calculus (GPU)** for graphics, so it's easy to see what each one does.
 
 ## Install or update
 
