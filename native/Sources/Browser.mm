@@ -3,6 +3,7 @@
 // macOS event-loop setup adapts cefsimple under ../ThirdParty/CEF-LICENSE.txt.
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <map>
 #include <algorithm>
 #include <cmath>
@@ -164,9 +165,60 @@ class PageFaviconCallback final : public CefDownloadImageCallback {
 class BrowserClient final : public CefClient, public WebContextMenus, public CefLifeSpanHandler,
     public CefDisplayHandler, public CefLoadHandler, public CefKeyboardHandler,
     public CefRequestHandler, public CefDownloadHandler, public CefJSDialogHandler, public CefFocusHandler, public CefPermissionHandler,
-    public CefFindHandler, public CefDevToolsMessageObserver {
+    public CefFindHandler, public CefDevToolsMessageObserver, public CefDialogHandler {
  public:
   CefRefPtr<CefFindHandler> GetFindHandler() override { return this; }
+  CefRefPtr<CefDialogHandler> GetDialogHandler() override { return this; }
+  // Chromium's own Mac picker lists each accepted type in a "Format" menu and
+  // allows only the first (for X's image button: just .pjp). Offer every type
+  // the site accepts at once, as Chrome and Safari do.
+  bool OnFileDialog(CefRefPtr<CefBrowser>, FileDialogMode mode, const CefString& title, const CefString& defaultPath,
+      const std::vector<CefString>& filters, const std::vector<CefString>& extensions, const std::vector<CefString>&,
+      CefRefPtr<CefFileDialogCallback> callback) override {
+    if (host.window.attachedSheet) { callback->Cancel(); return true; }
+    NSMutableArray<UTType*>* types = [NSMutableArray array];
+    bool anything = filters.empty();
+    auto add = [&](std::string item) {
+      if (item.empty()) return;
+      std::transform(item.begin(), item.end(), item.begin(), ::tolower);
+      UTType* type = nil;
+      if (item[0] == '.') type = [UTType typeWithFilenameExtension:@(item.substr(1).c_str())];
+      else if (item == "image/*") type = UTTypeImage;
+      else if (item == "video/*") type = UTTypeMovie;
+      else if (item == "audio/*") type = UTTypeAudio;
+      else if (item == "text/*") type = UTTypeText;
+      else if (item.find('/') != std::string::npos) type = [UTType typeWithMIMEType:@(item.c_str())];
+      if (type) [types addObject:type]; else anything = true;  // Unknown to macOS: don't hide the file.
+    };
+    for (const auto& filter : filters) add(filter.ToString());
+    for (const auto& list : extensions) {
+      std::string all = list.ToString(); size_t start = 0;
+      while (start <= all.size()) { size_t end = all.find(';', start); if (end == std::string::npos) end = all.size(); add(all.substr(start, end - start)); start = end + 1; }
+    }
+    const std::string start = defaultPath.ToString();
+    if (mode == FILE_DIALOG_SAVE) {
+      NSSavePanel* panel = [NSSavePanel savePanel];
+      if (!start.empty()) panel.nameFieldStringValue = [@(start.c_str()) lastPathComponent];
+      if (!title.empty()) panel.title = @(title.ToString().c_str());
+      [panel beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) {
+        if (response == NSModalResponseOK && panel.URL) callback->Continue({panel.URL.path.UTF8String}); else callback->Cancel();
+      }];
+      return true;
+    }
+    NSOpenPanel* panel = [NSOpenPanel openPanel];
+    const bool folder = mode == FILE_DIALOG_OPEN_FOLDER;
+    panel.canChooseDirectories = folder; panel.canChooseFiles = !folder;
+    panel.allowsMultipleSelection = mode == FILE_DIALOG_OPEN_MULTIPLE;
+    if (!folder && !anything && types.count) panel.allowedContentTypes = types;
+    if (!title.empty()) panel.message = @(title.ToString().c_str());
+    [panel beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) {
+      if (response != NSModalResponseOK) { callback->Cancel(); return; }
+      std::vector<CefString> paths;
+      for (NSURL* url in panel.URLs) paths.push_back(url.path.UTF8String);
+      callback->Continue(paths);
+    }];
+    return true;
+  }
   void OnFindResult(CefRefPtr<CefBrowser> browser, int, int count, const CefRect&, int active, bool final) override {
     auto page = Active();
     if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Find result %d/%d final=%d same=%d\n", active, count, final, page && page->IsSame(browser));

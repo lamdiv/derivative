@@ -50,7 +50,7 @@ func nativeSuggestions(_ query: String, state: SavedBrowserState) -> [SearchSugg
         var historyCount = 0
         for item in state.history {
             // A page visited several times is one suggestion.
-            guard !urls.contains(item.url), matches(item.title, item.url) else { continue }
+            guard !urls.contains(item.url), matches(item.title, item.url), !SavedBrowserState.isSignInStep(item.url) else { continue }
             urls.insert(item.url)
             results.append(SearchSuggestion(id: "history:"+item.url, title: item.title, detail: "History · "+item.url, url: item.url, kind: "history"))
             historyCount += 1

@@ -172,6 +172,21 @@ struct SavedBrowserState: Codable, Equatable {
         if let width = preferences.customSidebarWidth, !width.isFinite || width < Double(SidebarSizing.minimum) { preferences.customSidebarWidth = nil }
         if !["google", "duckduckgo"].contains(preferences.searchEngine) { preferences.searchEngine = "google" }
     }
+    /// Sign-in, two-step and password-reset steps, and addresses carrying one-time
+    /// codes or tokens: useless to revisit and private, so they stay out of history.
+    static func isSignInStep(_ text: String) -> Bool {
+        guard let parts = URLComponents(string: text), let host = parts.host?.lowercased() else { return false }
+        let hosts = ["accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com", "account.apple.com", "idmsa.apple.com"]
+        if hosts.contains(host) || host.hasPrefix("login.") || host.hasPrefix("auth.") || host.hasPrefix("sso.") || host.hasPrefix("signin.") { return true }
+        let steps: Set<String> = ["login", "log-in", "log_in", "signin", "sign-in", "sign_in", "logout", "signout", "sign-out",
+                                  "two_step_verification", "two-step-verification", "two_factor", "two-factor", "2fa", "mfa", "otp",
+                                  "checkpoint", "oauth", "oauth2", "authorize", "sso", "saml", "challenge", "reauth",
+                                  "password_reset", "reset_password", "password-reset", "reset-password", "forgot-password", "forgot_password"]
+        let path = parts.path.lowercased().split(separator: "/").map(String.init)
+        if path.contains(where: { steps.contains($0) || $0.hasSuffix(".login") || $0 == "login.php" }) { return true }
+        let secrets: Set<String> = ["code", "token", "access_token", "id_token", "otp", "nonce", "encrypted_context", "samlresponse", "oauth_token", "ticket"]
+        return parts.queryItems?.contains { secrets.contains($0.name.lowercased()) } ?? false
+    }
     static func displayAddress(_ text: String) -> String {
         guard let parts = URLComponents(string: text), var host = parts.host, !host.isEmpty else { return text }
         if parts.scheme?.lowercased() == "derivative" { return text }
@@ -391,7 +406,7 @@ extension SavedBrowserState {
             state.tabs[index].canBack = back; state.tabs[index].canForward = forward
             state.tabs[index].url = nextURL
         }
-        if !loading && validURL && state.tabs[index].spaceId != privateSpaceID {
+        if !loading && validURL && state.tabs[index].spaceId != privateSpaceID && !SavedBrowserState.isSignInStep(url) {
             let alreadyLatest = state.history.first?.url == url && state.history.first?.title == title
             if !alreadyLatest {
                 state.history.removeAll { $0.url == url }
