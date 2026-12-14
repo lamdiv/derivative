@@ -39,11 +39,13 @@ func nativeSuggestions(_ query: String, state: SavedBrowserState) -> [SearchSugg
         q.isEmpty || title.localizedCaseInsensitiveContains(q) || url.localizedCaseInsensitiveContains(q)
     }
     var results = state.tabs.filter { $0.spaceId == state.activeSpaceId }.filter { matches($0.title, $0.url) }.sorted { $0.lastActive > $1.lastActive }.prefix(5).map { SearchSuggestion(id: $0.id, title: $0.title, detail: ($0.id == state.activeTabId ? "Current tab" : "Switch to tab")+" · "+$0.url, url: $0.url, kind: "tab", loadsIcon: $0.lastActive > 0) }
-    let urls = Set(results.map(\.url))
+    var urls = Set(results.map(\.url))
     if state.tabs.contains(where: { $0.id == state.activeTabId }) || !q.isEmpty {
         var historyCount = 0
         for item in state.history {
+            // A page visited several times is one suggestion.
             guard !urls.contains(item.url), matches(item.title, item.url) else { continue }
+            urls.insert(item.url)
             results.append(SearchSuggestion(id: "history:"+item.url, title: item.title, detail: "History · "+item.url, url: item.url, kind: "history"))
             historyCount += 1
             if historyCount == 4 { break }

@@ -64,6 +64,16 @@ import Foundation
             case "downloads.toggle": controller.model.downloadsExpanded.toggle()
             case "homeQuery": controller.homeSearch.query = command["query"] as? String ?? ""
             case "searchQuery": controller.searchModel?.query = command["query"] as? String ?? ""
+            case "searchMove": controller.searchModel?.moveSelection(command["step"] as? Int ?? 1, in: controller.store)
+            case "searchKey":
+                // A real key event through the app, so the field editor and modifier checks run as for a person.
+                let shift = command["shift"] as? Bool ?? false, forward = command["forward"] as? Bool ?? false
+                if let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: shift ? .shift : [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: controller.window.windowNumber, context: nil, characters: forward ? "\u{F728}" : "\u{7F}",
+                                                charactersIgnoringModifiers: forward ? "\u{F728}" : "\u{7F}", isARepeat: false, keyCode: forward ? 117 : 51),
+                   let editor = controller.window.firstResponder as? NSTextView {
+                    NativeSearchField.replayedEvent = event; editor.keyDown(with: event); NativeSearchField.replayedEvent = nil
+                }
             case "search": controller.showSearch(edit: command["edit"] as? Bool ?? false)
             case "dismissSearch": controller.closeSearch()
             case "submit": controller.navigate(command["input"] as? String ?? "", newTab: command["newTab"] as? Bool ?? true)
@@ -189,6 +199,8 @@ import Foundation
                 "sidebarMode": controller.model.effectiveSidebarMode, "dark": controller.model.dark, "swipeEdge": controller.model.swipeEdge ?? "", "swipeOffset": controller.model.swipeOffset,
                 "swipeAnimating": controller.model.swipeOutgoing != nil, "swipePreviewCaptured": controller.swipeCapture != nil,
                 "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+                "searchText": controller.searchModel?.query ?? "", "searchSelected": controller.searchModel?.selected ?? -1,
+                "searchResults": controller.searchModel?.presentation.results.map { ["id": $0.id, "kind": $0.kind, "url": $0.url] } ?? [],
                 "suggestions": nativeSuggestions(command["query"] as? String ?? "", store: controller.store).map { ["id": $0.id, "kind": $0.kind, "url": $0.url] },
                 "downloads": controller.model.downloads.map { ["id": $0.id, "path": $0.path, "name": $0.name, "status": $0.status] },
                 "pageFrames": controller.pageHost.subviews.filter { $0 !== controller.home && $0 !== controller.splitDivider && !$0.isHidden }.map { rect($0.frame) },

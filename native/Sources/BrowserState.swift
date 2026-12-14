@@ -338,6 +338,12 @@ extension SavedBrowserState {
         state.activeTabId = state.tabs.filter { $0.spaceId == id }.max(by: { $0.lastActive < $1.lastActive })?.id
         persist()
     }
+    /// Forget one page from Derivative's history, so it stops showing up as a suggestion.
+    func removeHistory(url: String) {
+        let count = state.history.count
+        state.history.removeAll { $0.url == url }
+        if state.history.count != count { persist() }
+    }
     func remove(_ id: String) {
         guard let index = state.tabs.firstIndex(where: { $0.id == id }) else { return }
         state.tabs.remove(at: index)

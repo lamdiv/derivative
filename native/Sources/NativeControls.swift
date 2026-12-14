@@ -578,6 +578,16 @@ struct SearchView: View {
         else if result.kind == "archive" { browser.send("archive.restore", id: result.id) }
         else { submit(result.url) }
     }
+    private func remove(_ result: SearchSuggestion) {
+        browser.store.removeHistory(url: result.url)
+        let count = model.refreshNow(in: browser.store).count
+        if model.selected >= count { model.selected = max(0, count - 1) }
+    }
+    private func removeSelected() -> Bool {
+        let current = model.suggestions(for: browser.store)
+        guard model.arrowChosen, current.indices.contains(model.selected), current[model.selected].kind == "history" else { return false }
+        remove(current[model.selected]); return true
+    }
     private func confirm() {
         // Enter must use the current text even if a background match is pending.
         let current = model.suggestions(for: browser.store)
@@ -589,7 +599,7 @@ struct SearchView: View {
             HStack(spacing: 12) {
                 Image(systemName: "magnifyingglass").font(.system(size: 18, weight: .regular)).foregroundStyle(browser.ink.opacity(0.45))
                     .frame(width: 28, height: 28)
-                NativeSearchField(model: model, ink: NSColor(browser.ink), submit: confirm, dismiss: dismiss).frame(maxWidth: .infinity).frame(height: 28)
+                NativeSearchField(model: model, ink: NSColor(browser.ink), submit: confirm, dismiss: dismiss, removeSelected: removeSelected).frame(maxWidth: .infinity).frame(height: 28)
                 Button("esc", action: dismiss).buttonStyle(.plain).font(.system(size: 9, weight: .medium, design: .monospaced)).padding(.horizontal, 6).padding(.vertical, 4).background(browser.wash, in: RoundedRectangle(cornerRadius: 5)).accessibilityLabel("Dismiss search")
             }.padding(.horizontal, 20).padding(.vertical, 18)
             if !results.isEmpty { ScrollViewReader { proxy in ScrollView { VStack(spacing: 0) { ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
@@ -604,6 +614,11 @@ struct SearchView: View {
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
                     if result.kind == "tab" { Button { browser.closeTab(result.id) } label: { Image(systemName: "xmark").font(.system(size: 11)).padding(10) }.accessibilityLabel("Close result \(result.title)") }
+                    if result.kind == "history" {
+                        Button { remove(result) } label: { Image(systemName: "xmark").font(.system(size: 11)).padding(10) }
+                            .opacity(index == min(max(0, model.selected), results.count-1) ? 1 : 0)
+                            .help("Remove from history (⇧⌫)").accessibilityLabel("Remove \(result.title) from history")
+                    }
                 }.buttonStyle(SidebarImmediateButtonStyle()).background(browser.accent.opacity(index == min(max(0, model.selected), results.count-1) ? (browser.dark ? 0.13 : 0.10) : 0), in: RoundedRectangle(cornerRadius: 11)).padding(.horizontal, 8).id(index).onHover { if $0, model.selected != index { model.selected = index } }
             } } }.frame(maxHeight: CGFloat(min(5, results.count))*60).scrollIndicators(.hidden).onChange(of: model.keyboardSelection) { _, _ in proxy.scrollTo(model.selected, anchor: .center) } } }
             HStack(spacing: 5) {
