@@ -46,7 +46,41 @@ struct SpacePalette: Identifiable {
         .init(id: "butter", name: "Amber", accent: tone(0xF59E0B), glow: tone(0xF97316), light: tone(0xFFF9EB), dark: tone(0x221C12), lightSidebar: tone(0xFDECC0), darkSidebar: tone(0x3A2D15)),
         .init(id: "cloud", name: "Graphite", accent: tone(0x64748B), glow: tone(0x94A3B8), light: tone(0xF5F7FA), dark: tone(0x181B21), lightSidebar: tone(0xE1E6ED), darkSidebar: tone(0x252A33))
     ]
-    static func named(_ id: String) -> SpacePalette { all.first { $0.id == id } ?? all[0] }
+    static func named(_ id: String) -> SpacePalette { all.first { $0.id == id } ?? custom(id) ?? all[0] }
+
+    // MARK: Custom colors (Arc-style picker)
+    // Saved as "custom:#RRGGBB" or "custom:#RRGGBB,#RRGGBB" (second color = gradient glow).
+    static func isValid(_ id: String) -> Bool { all.contains { $0.id == id } || custom(id) != nil }
+    static func customID(_ colors: [NSColor]) -> String { "custom:" + colors.prefix(2).map(hex).joined(separator: ",") }
+    static func customColors(_ id: String) -> [NSColor]? {
+        guard id.hasPrefix("custom:") else { return nil }
+        let colors = id.dropFirst(7).split(separator: ",").compactMap { parse(String($0)) }
+        return (1...2).contains(colors.count) && colors.count == id.dropFirst(7).split(separator: ",").count ? colors : nil
+    }
+    static func custom(_ id: String) -> SpacePalette? {
+        guard let colors = customColors(id), let first = colors.first?.usingColorSpace(.sRGB) else { return nil }
+        let hue = first.hueComponent, saturation = first.saturationComponent
+        // Washed-out picks give washed-out frames, like Graphite; strong picks match the presets.
+        let strength = max(0.12, min(1, saturation / 0.7))
+        func hsb(_ s: CGFloat, _ b: CGFloat) -> Color { Color(nsColor: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).withHue(hue, saturation: s * strength, brightness: b)) }
+        let glow = colors.count > 1 ? colors[1] : NSColor(hue: (hue + 0.09).truncatingRemainder(dividingBy: 1), saturation: saturation, brightness: first.brightnessComponent, alpha: 1)
+        return SpacePalette(id: id, name: "Custom", accent: Color(nsColor: first), glow: Color(nsColor: glow),
+            light: hsb(0.055, 1), dark: hsb(0.5, 0.18), lightSidebar: hsb(0.16, 1), darkSidebar: hsb(0.55, 0.27))
+    }
+    static func hex(_ color: NSColor) -> String {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        return String(format: "#%02X%02X%02X", Int(round(c.redComponent * 255)), Int(round(c.greenComponent * 255)), Int(round(c.blueComponent * 255)))
+    }
+    static func parse(_ text: String) -> NSColor? {
+        guard text.count == 7, text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat((value >> 16) & 255)/255, green: CGFloat((value >> 8) & 255)/255, blue: CGFloat(value & 255)/255, alpha: 1)
+    }
+}
+
+private extension NSColor {
+    func withHue(_ hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> NSColor {
+        NSColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1).usingColorSpace(.sRGB)!
+    }
 }
 
 /// Code-drawn preview: no extra webviews, screenshot files, or blur layers.

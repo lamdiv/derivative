@@ -84,6 +84,8 @@ struct BrowserDownload: Identifiable {
     @Published var settingsSection = "Appearance"
     @Published var newSpaceName = ""
     @Published var newSpaceColor = "blush"
+    /// The Space whose theme picker is open in the sidebar.
+    @Published var themePickerSpace: String?
     @Published var recentIDs: [String] = []
     @Published var recentIndex = 0
     @Published var sleepingIDs: Set<String> = []
@@ -186,8 +188,11 @@ struct SidebarView: View {
                             SpaceGlyph(icon: model.store.space.icon).foregroundStyle(model.accent)
                             Text(model.store.space.name).font(.system(size: 13, weight: .semibold))
                             Spacer()
-                            Menu { if model.store.isPrivate { Button("End private browsing") { model.send("private.close") } }; Button("New folder") { model.send("folder.create") }; Button("Archived tabs…") { model.send("command.archive") }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
+                            Menu { if model.store.isPrivate { Button("End private browsing") { model.send("private.close") } }; Button("New folder") { model.send("folder.create") }; Button("Archived tabs…") { model.send("command.archive") }; Button("Edit theme…") { model.themePickerSpace = model.store.space.id }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
                         }.padding(.vertical, 6)
+                        .popover(isPresented: Binding(get: { model.themePickerSpace != nil }, set: { if !$0 { model.themePickerSpace = nil } }), arrowEdge: model.store.state.preferences.sidebarSide == "right" ? .leading : .trailing) {
+                            ThemePicker(model: model, spaceID: model.themePickerSpace ?? model.store.space.id)
+                        }
                         if model.store.isPrivate {
                             HStack(spacing: 8) {
                                 Image(systemName: "eyeglasses").font(.system(size: 12, weight: .semibold))
@@ -339,7 +344,7 @@ struct SidebarView: View {
                     .help(space.name).accessibilityLabel("Switch to \(space.name) Space")
                     .onDrag { model.provider("space:"+space.id) }
                     .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "space", id: space.id))
-                    .contextMenu { Button("Rename Space") { model.send("space.rename", id: space.id) }; Button("Delete empty Space") { model.send("space.delete", id: space.id) }.disabled(model.store.state.spaces.count == 1 || model.store.state.tabs.contains { $0.spaceId == space.id }) }
+                    .contextMenu { Button("Edit theme…") { model.selectSpace(space.id); model.themePickerSpace = space.id }; Button("Rename Space") { model.send("space.rename", id: space.id) }; Button("Delete empty Space") { model.send("space.delete", id: space.id) }.disabled(model.store.state.spaces.count == 1 || model.store.state.tabs.contains { $0.spaceId == space.id }) }
             }
                 }.frame(minWidth: geometry.size.width) }.scrollIndicators(.hidden)
             }.frame(height: 27)

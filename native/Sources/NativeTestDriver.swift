@@ -151,11 +151,13 @@ import Foundation
             case "capture":
                 // Render the native chrome (not webpage pixels) to a PNG for visual review.
                 let target = command["target"] as? String
-                let view: NSView = target == "sidebar" ? controller.sidebarContent : target == "settings" ? (controller.settingsWindow?.contentView ?? controller.root) : controller.root
+                let popover = NSApp.windows.first { $0.isVisible && String(describing: type(of: $0)).contains("Popover") }?.contentView
+                let view: NSView = target == "sidebar" ? controller.sidebarContent : target == "settings" ? (controller.settingsWindow?.contentView ?? controller.root) : target == "popover" ? (popover ?? controller.root) : controller.root
                 if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
                     view.cacheDisplay(in: view.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: command["path"] as? String ?? "/dev/null"))
                 }
+            case "themePicker": controller.model.themePickerSpace = id.isEmpty ? nil : id
             case "updateAvailable": BrowserUpdater.shared.availableVersion = (command["version"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             case "welcomeStep": controller.model.welcomeStep = Int(command["step"] as? String ?? "0") ?? 0
             case "settingsSection": controller.model.settingsSection = command["section"] as? String ?? "General"
