@@ -13,6 +13,7 @@ struct SearchPresentation {
         didSet {
             guard query != oldValue else { return }
             if selected != 0 { selected = 0 }
+            arrowChosen = false
             queryChanges.send(query)
             if let store { schedule(state: store.state) }
         }
@@ -20,6 +21,8 @@ struct SearchPresentation {
     let queryChanges = PassthroughSubject<String, Never>()
     @Published var selected = 0
     @Published private(set) var keyboardSelection = 0
+    /// True once ↑/↓ picked a row since the last edit: only then does ⇧⌫ remove it.
+    private(set) var arrowChosen = false
     @Published private(set) var presentation: SearchPresentation
     private weak var store: BrowserStore?
     private var observation: AnyCancellable?
@@ -64,7 +67,7 @@ struct SearchPresentation {
         let count = refreshNow(in: store).count
         guard count > 0 else { return false }
         selected = (selected + step + count) % count
-        keyboardSelection += 1
+        keyboardSelection += 1; arrowChosen = true
         return true
     }
     deinit { pending?.cancel() }

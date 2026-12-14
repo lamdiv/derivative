@@ -8,6 +8,11 @@ struct NativeSearchField: NSViewRepresentable {
     let ink: NSColor
     let submit: () -> Void
     let dismiss: () -> Void
+    /// ⇧⌫ / ⇧⌦ on a highlighted history suggestion; returns true if it removed one.
+    var removeSelected: () -> Bool = { false }
+
+    /// The key event the test driver is replaying (macOS only sets NSApp.currentEvent for real input).
+    @MainActor static var replayedEvent: NSEvent?
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
     func makeNSView(context: Context) -> NSTextField {
@@ -50,6 +55,8 @@ struct NativeSearchField: NSViewRepresentable {
         @objc func confirm(_ sender: Any?) { parent.submit() }
         func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
             if selector == #selector(NSResponder.cancelOperation(_:)) { parent.dismiss(); return true }
+            if selector == #selector(NSResponder.deleteBackward(_:)) || selector == #selector(NSResponder.deleteForward(_:)),
+               (NativeSearchField.replayedEvent ?? NSApp.currentEvent)?.modifierFlags.contains(.shift) == true, parent.removeSelected() { return true }
             return false
         }
     }

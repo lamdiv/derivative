@@ -733,7 +733,10 @@ class BrowserApp final : public CefApp, public CefBrowserProcessHandler {
  private:
   IMPLEMENT_REFCOUNTING(BrowserApp);
 };
-void RevealPeek(const std::string& id, double delay) {
+void RevealPeek(const std::string& reference, double delay) {
+  // Blocks capture C++ references as references: copy the id, because the
+  // caller's string (a map key) is freed if the peek closes before this runs.
+  const std::string id = reference;
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(delay * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
     auto found = pages.find(id);
     if (found == pages.end() || id != peekPage || !found->second.view || found->second.peekRevealed) return;
