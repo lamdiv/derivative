@@ -84,6 +84,8 @@ struct BrowserDownload: Identifiable {
     @Published var settingsSection = "Appearance"
     @Published var newSpaceName = ""
     @Published var newSpaceColor = "blush"
+    /// The Space whose theme picker is open in the sidebar.
+    @Published var themePickerSpace: String?
     @Published var recentIDs: [String] = []
     @Published var recentIndex = 0
     @Published var sleepingIDs: Set<String> = []
@@ -105,10 +107,12 @@ struct BrowserDownload: Identifiable {
     var canForward: Bool { store.active?.canForward ?? false }
     var ink: Color { dark ? Color(red: 0.94, green: 0.94, blue: 0.96) : Color(red: 0.18, green: 0.19, blue: 0.22) }
     var palette: SpacePalette { .named(store.space.color) }
-    var vivid: Bool { store.state.preferences.colorIntensity == "vivid" }
-    var surface: Color { palette.surface(dark: dark, vivid: vivid) }
-    var sidebarSurface: Color { palette.sidebar(dark: dark, vivid: vivid) }
-    var sidebarGlow: Color { palette.sidebarGlow(dark: dark, vivid: vivid) }
+    var strength: CGFloat { SpacePalette.strength(store.state.preferences.colorIntensity) }
+    var vivid: Bool { strength >= 0.5 }
+    var surface: Color { palette.surface(dark: dark, strength: strength) }
+    var sidebarSurface: Color { palette.sidebar(dark: dark, strength: strength) }
+    var sidebarGlow: Color { palette.sidebarGlow(dark: dark, strength: strength) }
+    var sidebarThird: Color? { palette.sidebarThird(dark: dark, strength: strength) }
     var wash: Color { dark ? .white.opacity(0.065) : .black.opacity(0.035) }
     var accent: Color { palette.accent }
     init(store: BrowserStore) {
@@ -186,8 +190,11 @@ struct SidebarView: View {
                             SpaceGlyph(icon: model.store.space.icon).foregroundStyle(model.accent)
                             Text(model.store.space.name).font(.system(size: 13, weight: .semibold))
                             Spacer()
-                            Menu { if model.store.isPrivate { Button("End private browsing") { model.send("private.close") } }; Button("New folder") { model.send("folder.create") }; Button("Archived tabs…") { model.send("command.archive") }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
+                            Menu { if model.store.isPrivate { Button("End private browsing") { model.send("private.close") } }; Button("New folder") { model.send("folder.create") }; Button("Archived tabs…") { model.send("command.archive") }; Button("Edit theme…") { model.themePickerSpace = model.store.space.id }; Button("Rename Space") { model.send("space.rename", id: model.store.space.id) }; Button("Space settings") { model.settingsSection = "Spaces"; model.send("settings") } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 22)
                         }.padding(.vertical, 6)
+                        .popover(isPresented: Binding(get: { model.themePickerSpace != nil }, set: { if !$0 { model.themePickerSpace = nil } }), arrowEdge: model.store.state.preferences.sidebarSide == "right" ? .leading : .trailing) {
+                            ThemePicker(model: model, spaceID: model.themePickerSpace ?? model.store.space.id)
+                        }
                         if model.store.isPrivate {
                             HStack(spacing: 8) {
                                 Image(systemName: "eyeglasses").font(.system(size: 12, weight: .semibold))
@@ -339,7 +346,7 @@ struct SidebarView: View {
                     .help(space.name).accessibilityLabel("Switch to \(space.name) Space")
                     .onDrag { model.provider("space:"+space.id) }
                     .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "space", id: space.id))
-                    .contextMenu { Button("Rename Space") { model.send("space.rename", id: space.id) }; Button("Delete empty Space") { model.send("space.delete", id: space.id) }.disabled(model.store.state.spaces.count == 1 || model.store.state.tabs.contains { $0.spaceId == space.id }) }
+                    .contextMenu { Button("Edit theme…") { model.selectSpace(space.id); model.themePickerSpace = space.id }; Button("Rename Space") { model.send("space.rename", id: space.id) }; Button("Delete empty Space") { model.send("space.delete", id: space.id) }.disabled(model.store.state.spaces.count == 1 || model.store.state.tabs.contains { $0.spaceId == space.id }) }
             }
                 }.frame(minWidth: geometry.size.width) }.scrollIndicators(.hidden)
             }.frame(height: 27)

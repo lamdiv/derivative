@@ -245,7 +245,7 @@ import SwiftUI
             else if let space = store.state.spaces.first(where: { $0.id == id }) { prompt("Rename Space", fields: [("Space name", space.name)]) { [weak self] in self?.store.renameSpace(id, name: $0[0]) } }
         case "space.create": store.createSpace(name: values["name"] ?? "", color: values["color"] ?? "lavender", icon: values["icon"] ?? "✳")
         case "space.delete": store.deleteSpace(id); showActive()
-        case "space.color": if let index = store.state.spaces.firstIndex(where: { $0.id == id }), let color = values["color"], SpacePalette.all.contains(where: { $0.id == color }) { store.state.spaces[index].color = color; store.persist(); applyPreferences() }
+        case "space.color": if let index = store.state.spaces.firstIndex(where: { $0.id == id }), let color = values["color"], SpacePalette.isValid(color) { store.state.spaces[index].color = color; store.persist(); applyPreferences() }
         case "space.reorder": store.reorderSpace(id, before: values["beforeId"] ?? "")
         case "split.open":
             guard let base = store.state.tabs.first(where: { $0.id == (values["withId"] ?? store.state.activeTabId) }), let other = store.state.tabs.first(where: { $0.id == id }), base.id != id, base.spaceId == other.spaceId else { return }
@@ -271,7 +271,7 @@ import SwiftUI
             if let value = values["restoreSession"] { store.state.preferences.restoreSession = value == "true" }
             if let value = values["archiveAfterHours"].flatMap(Int.init), [0, 12, 24, 168].contains(value) { store.state.preferences.archiveAfterHours = value }
             if let value = values["restoreSession"], value != "true" { store.state.closedTabs = nil; store.state.split = nil }
-            if let value = values["colorIntensity"], ["soft", "vivid"].contains(value) { store.state.preferences.colorIntensity = value }
+            if let value = values["colorIntensity"], ["soft", "vivid"].contains(value) || Double(value).map({ (0...1).contains($0) }) == true { store.state.preferences.colorIntensity = value }
             if let value = values["tabSleepMinutes"].flatMap(Int.init), [0, 15, 30, 120].contains(value) { store.state.preferences.tabSleepMinutes = value }
             store.persist(); applyPreferences(); layout()
         case "clear.request":

@@ -15,18 +15,30 @@ struct SpacePalette: Identifiable {
     let dark: Color
     let lightSidebar: Color
     let darkSidebar: Color
+    /// Optional third color from the theme picker; the sidebar gradient ends on it.
+    var third: Color? = nil
     // Dark mode is a calm near-neutral charcoal carrying only a hint of the
     // theme, so color reads as a mood rather than a wash.
     func surface(dark: Bool) -> Color { dark ? mix(tone(0x161619), self.dark, 0.30) : light }
     func sidebar(dark: Bool) -> Color { dark ? mix(tone(0x1D1D21), darkSidebar, 0.38) : lightSidebar }
     // Vivid pushes the Space color further into the window frame and sidebar.
     // The webpage itself always stays neutral.
-    func surface(dark: Bool, vivid: Bool) -> Color { vivid ? mix(surface(dark: dark), accent, dark ? 0.06 : 0.14) : surface(dark: dark) }
-    func sidebar(dark: Bool, vivid: Bool) -> Color { vivid ? mix(sidebar(dark: dark), accent, dark ? 0.09 : 0.20) : sidebar(dark: dark) }
+    // Strength runs from 0 (Soft) to 1 (Vivid); the theme picker's slider sets anything between.
+    func surface(dark: Bool, strength: CGFloat) -> Color { strength > 0 ? mix(surface(dark: dark), accent, (dark ? 0.06 : 0.14) * strength) : surface(dark: dark) }
+    func sidebar(dark: Bool, strength: CGFloat) -> Color { strength > 0 ? mix(sidebar(dark: dark), accent, (dark ? 0.09 : 0.20) * strength) : sidebar(dark: dark) }
     /// The far end of the sidebar gradient.
-    func sidebarGlow(dark: Bool, vivid: Bool) -> Color { mix(sidebar(dark: dark, vivid: vivid), glow, dark ? (vivid ? 0.10 : 0.06) : (vivid ? 0.32 : 0.24)) }
-    func gradient(dark: Bool, vivid: Bool) -> LinearGradient {
-        LinearGradient(colors: [sidebar(dark: dark, vivid: vivid), sidebarGlow(dark: dark, vivid: vivid)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    func sidebarGlow(dark: Bool, strength: CGFloat) -> Color { mix(sidebar(dark: dark, strength: strength), glow, dark ? 0.06 + 0.04 * strength : 0.24 + 0.08 * strength) }
+    func sidebarThird(dark: Bool, strength: CGFloat) -> Color? { third.map { mix(sidebar(dark: dark, strength: strength), $0, dark ? 0.06 + 0.04 * strength : 0.24 + 0.08 * strength) } }
+    func gradient(dark: Bool, strength: CGFloat) -> LinearGradient {
+        LinearGradient(colors: [sidebar(dark: dark, strength: strength), sidebarGlow(dark: dark, strength: strength)] + (sidebarThird(dark: dark, strength: strength).map { [$0] } ?? []), startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    func surface(dark: Bool, vivid: Bool) -> Color { surface(dark: dark, strength: vivid ? 1 : 0) }
+    func sidebar(dark: Bool, vivid: Bool) -> Color { sidebar(dark: dark, strength: vivid ? 1 : 0) }
+    func sidebarGlow(dark: Bool, vivid: Bool) -> Color { sidebarGlow(dark: dark, strength: vivid ? 1 : 0) }
+    func gradient(dark: Bool, vivid: Bool) -> LinearGradient { gradient(dark: dark, strength: vivid ? 1 : 0) }
+    /// "soft", "vivid", or a number from the picker's slider ("0.40").
+    static func strength(_ intensity: String?) -> CGFloat {
+        intensity == "vivid" ? 1 : intensity.flatMap { Double($0) }.map { CGFloat(min(1, max(0, $0))) } ?? 0
     }
     private func mix(_ base: Color, _ other: Color, _ amount: CGFloat) -> Color {
         guard let from = NSColor(base).usingColorSpace(.sRGB), let to = NSColor(other).usingColorSpace(.sRGB),
@@ -46,7 +58,42 @@ struct SpacePalette: Identifiable {
         .init(id: "butter", name: "Amber", accent: tone(0xF59E0B), glow: tone(0xF97316), light: tone(0xFFF9EB), dark: tone(0x221C12), lightSidebar: tone(0xFDECC0), darkSidebar: tone(0x3A2D15)),
         .init(id: "cloud", name: "Graphite", accent: tone(0x64748B), glow: tone(0x94A3B8), light: tone(0xF5F7FA), dark: tone(0x181B21), lightSidebar: tone(0xE1E6ED), darkSidebar: tone(0x252A33))
     ]
-    static func named(_ id: String) -> SpacePalette { all.first { $0.id == id } ?? all[0] }
+    static func named(_ id: String) -> SpacePalette { all.first { $0.id == id } ?? custom(id) ?? all[0] }
+
+    // MARK: Custom colors (Arc-style picker)
+    // Saved as "custom:#RRGGBB" with up to two more colors after commas; they shade the sidebar gradient.
+    static func isValid(_ id: String) -> Bool { all.contains { $0.id == id } || custom(id) != nil }
+    static func customID(_ colors: [NSColor]) -> String { "custom:" + colors.prefix(3).map(hex).joined(separator: ",") }
+    static func customColors(_ id: String) -> [NSColor]? {
+        guard id.hasPrefix("custom:") else { return nil }
+        let colors = id.dropFirst(7).split(separator: ",").compactMap { parse(String($0)) }
+        return (1...3).contains(colors.count) && colors.count == id.dropFirst(7).split(separator: ",").count ? colors : nil
+    }
+    static func custom(_ id: String) -> SpacePalette? {
+        guard let colors = customColors(id), let first = colors.first?.usingColorSpace(.sRGB) else { return nil }
+        let hue = first.hueComponent, saturation = first.saturationComponent
+        // Washed-out picks give washed-out frames, like Graphite; strong picks match the presets.
+        let strength = max(0.12, min(1, saturation / 0.7))
+        func hsb(_ s: CGFloat, _ b: CGFloat) -> Color { Color(nsColor: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).withHue(hue, saturation: s * strength, brightness: b)) }
+        let glow = colors.count > 1 ? colors[1] : NSColor(hue: (hue + 0.09).truncatingRemainder(dividingBy: 1), saturation: saturation, brightness: first.brightnessComponent, alpha: 1)
+        return SpacePalette(id: id, name: "Custom", accent: Color(nsColor: first), glow: Color(nsColor: glow),
+            light: hsb(0.055, 1), dark: hsb(0.5, 0.18), lightSidebar: hsb(0.16, 1), darkSidebar: hsb(0.55, 0.27),
+            third: colors.count > 2 ? Color(nsColor: colors[2]) : nil)
+    }
+    static func hex(_ color: NSColor) -> String {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        return String(format: "#%02X%02X%02X", Int(round(c.redComponent * 255)), Int(round(c.greenComponent * 255)), Int(round(c.blueComponent * 255)))
+    }
+    static func parse(_ text: String) -> NSColor? {
+        guard text.count == 7, text.hasPrefix("#"), let value = UInt32(text.dropFirst(), radix: 16) else { return nil }
+        return NSColor(srgbRed: CGFloat((value >> 16) & 255)/255, green: CGFloat((value >> 8) & 255)/255, blue: CGFloat(value & 255)/255, alpha: 1)
+    }
+}
+
+private extension NSColor {
+    func withHue(_ hue: CGFloat, saturation: CGFloat, brightness: CGFloat) -> NSColor {
+        NSColor(hue: hue, saturation: saturation, brightness: brightness, alpha: 1).usingColorSpace(.sRGB)!
+    }
 }
 
 /// Code-drawn preview: no extra webviews, screenshot files, or blur layers.

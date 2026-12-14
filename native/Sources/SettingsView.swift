@@ -14,6 +14,7 @@ let browserShortcuts: [(String, String)] = [
 struct SettingsView: View {
     @ObservedObject var model: BrowserModel
     @State private var query = ""
+    @State private var customThemeOpen = false
     /// Sidebar sections, with the words a search should find them by.
     private let sections: [(title: String, icon: String, keywords: String)] = [
         ("General", "gearshape", "search engine google duckduckgo default browser links"),
@@ -124,6 +125,9 @@ struct SettingsView: View {
                     Text("Color for "+model.store.space.name).font(.system(size: 12, weight: .medium))
                     Spacer()
                     Text(model.palette.name).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Button { customThemeOpen = true } label: { Label("Any color…", systemImage: "paintpalette").font(.system(size: 11)) }
+                        .buttonStyle(.bordered).controlSize(.small)
+                        .popover(isPresented: $customThemeOpen, arrowEdge: .bottom) { ThemePicker(model: model, spaceID: model.store.space.id) }
                 }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 9), count: 5), spacing: 9) {
                     ForEach(SpacePalette.all) { palette in
@@ -146,7 +150,7 @@ struct SettingsView: View {
                 }
             }
             group("Color") {
-                option("sparkles", "Intensity", hint: "Vivid tints the whole window with the Space color.", key: "colorIntensity", value: model.store.state.preferences.colorIntensity ?? "soft", options: [("soft", "Soft"), ("vivid", "Vivid")])
+                option("sparkles", "Intensity", hint: "Vivid tints the whole window with the Space color.", key: "colorIntensity", value: model.vivid ? "vivid" : "soft", options: [("soft", "Soft"), ("vivid", "Vivid")])
             }
             group("Sidebar") {
                 option("sidebar.left", "Position", key: "sidebarSide", value: model.store.state.preferences.sidebarSide ?? "left", options: [("left", "Left"), ("right", "Right")])
