@@ -33,8 +33,12 @@ try {
   stage = 'custom gradient';
   await send('space.color', { id: 'personal', color: 'custom:#FF6A3D,#8B5CF6' });
   await waitFor(async () => (await color()) === 'custom:#FF6A3D,#8B5CF6', 'a two-color theme was not applied');
+  stage = 'three colors';
+  await send('space.color', { id: 'personal', color: 'custom:#B8B5F5,#C9A8F0,#BFE3F2' });
+  await waitFor(async () => (await color()) === 'custom:#B8B5F5,#C9A8F0,#BFE3F2', 'a three-color theme was not applied');
+  await send('space.color', { id: 'personal', color: 'custom:#FF6A3D,#8B5CF6' });
   stage = 'invalid';
-  for (const bad of ['custom:', 'custom:#12345', 'custom:#GGGGGG', 'custom:#111111,#222222,#333333', 'neon'])
+  for (const bad of ['custom:', 'custom:#12345', 'custom:#GGGGGG', 'custom:#111111,#222222,#333333,#444444', 'neon'])
     await send('space.color', { id: 'personal', color: bad });
   await new Promise(r => setTimeout(r, 200));
   assert.equal(await color(), 'custom:#FF6A3D,#8B5CF6', 'malformed colors are refused');

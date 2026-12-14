@@ -9,6 +9,7 @@ private struct GlassSurface: ViewModifier {
     var accent: Color
     var surface: Color
     var glow: Color
+    var third: Color? = nil
     var radius: CGFloat
     var kind: GlassSurfaceKind
     var elevated: Bool
@@ -18,7 +19,7 @@ private struct GlassSurface: ViewModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if #available(macOS 26, *), !reduceTransparency, kind == .sidebar {
             content.background {
-                shape.fill(LinearGradient(colors: [surface.opacity(0.96), glow.opacity(0.92)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                shape.fill(LinearGradient(colors: [surface.opacity(0.96), glow.opacity(0.92)] + (third.map { [$0.opacity(0.92)] } ?? []), startPoint: .topLeading, endPoint: .bottomTrailing))
                     .allowsHitTesting(false)
             }.glassEffect(.regular.tint(accent.opacity(dark ? 0.03 : 0.06)), in: shape)
         } else {
@@ -29,7 +30,7 @@ private struct GlassSurface: ViewModifier {
                     shape.fill(.white.opacity(dark ? 0.055 : 0.50))
                 } else {
                     if !reduceTransparency && kind != .sidebar { shape.fill(.regularMaterial) }
-                    if kind == .sidebar { shape.fill(LinearGradient(colors: [surface, glow], startPoint: .topLeading, endPoint: .bottomTrailing).opacity(reduceTransparency ? 1 : 0.95)) }
+                    if kind == .sidebar { shape.fill(LinearGradient(colors: [surface, glow] + (third.map { [$0] } ?? []), startPoint: .topLeading, endPoint: .bottomTrailing).opacity(reduceTransparency ? 1 : 0.95)) }
                     else { shape.fill(surface.opacity(reduceTransparency ? 1 : 0.985)) }
                 }
             }.overlay {
@@ -41,6 +42,6 @@ private struct GlassSurface: ViewModifier {
 }
 extension View {
     @MainActor func derivativeGlass(_ model: BrowserModel, radius: CGFloat, kind: GlassSurfaceKind, elevated: Bool = false) -> some View {
-        modifier(GlassSurface(dark: model.dark, accent: model.accent, surface: kind == .sidebar ? model.sidebarSurface : model.surface, glow: kind == .sidebar ? model.sidebarGlow : model.surface, radius: radius, kind: kind, elevated: elevated))
+        modifier(GlassSurface(dark: model.dark, accent: model.accent, surface: kind == .sidebar ? model.sidebarSurface : model.surface, glow: kind == .sidebar ? model.sidebarGlow : model.surface, third: kind == .sidebar ? model.sidebarThird : nil, radius: radius, kind: kind, elevated: elevated))
     }
 }

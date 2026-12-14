@@ -15,6 +15,8 @@ struct SpacePalette: Identifiable {
     let dark: Color
     let lightSidebar: Color
     let darkSidebar: Color
+    /// Optional third color from the theme picker; the sidebar gradient ends on it.
+    var third: Color? = nil
     // Dark mode is a calm near-neutral charcoal carrying only a hint of the
     // theme, so color reads as a mood rather than a wash.
     func surface(dark: Bool) -> Color { dark ? mix(tone(0x161619), self.dark, 0.30) : light }
@@ -26,8 +28,9 @@ struct SpacePalette: Identifiable {
     func sidebar(dark: Bool, strength: CGFloat) -> Color { strength > 0 ? mix(sidebar(dark: dark), accent, (dark ? 0.09 : 0.20) * strength) : sidebar(dark: dark) }
     /// The far end of the sidebar gradient.
     func sidebarGlow(dark: Bool, strength: CGFloat) -> Color { mix(sidebar(dark: dark, strength: strength), glow, dark ? 0.06 + 0.04 * strength : 0.24 + 0.08 * strength) }
+    func sidebarThird(dark: Bool, strength: CGFloat) -> Color? { third.map { mix(sidebar(dark: dark, strength: strength), $0, dark ? 0.06 + 0.04 * strength : 0.24 + 0.08 * strength) } }
     func gradient(dark: Bool, strength: CGFloat) -> LinearGradient {
-        LinearGradient(colors: [sidebar(dark: dark, strength: strength), sidebarGlow(dark: dark, strength: strength)], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [sidebar(dark: dark, strength: strength), sidebarGlow(dark: dark, strength: strength)] + (sidebarThird(dark: dark, strength: strength).map { [$0] } ?? []), startPoint: .topLeading, endPoint: .bottomTrailing)
     }
     func surface(dark: Bool, vivid: Bool) -> Color { surface(dark: dark, strength: vivid ? 1 : 0) }
     func sidebar(dark: Bool, vivid: Bool) -> Color { sidebar(dark: dark, strength: vivid ? 1 : 0) }
@@ -58,13 +61,13 @@ struct SpacePalette: Identifiable {
     static func named(_ id: String) -> SpacePalette { all.first { $0.id == id } ?? custom(id) ?? all[0] }
 
     // MARK: Custom colors (Arc-style picker)
-    // Saved as "custom:#RRGGBB" or "custom:#RRGGBB,#RRGGBB" (second color = gradient glow).
+    // Saved as "custom:#RRGGBB" with up to two more colors after commas; they shade the sidebar gradient.
     static func isValid(_ id: String) -> Bool { all.contains { $0.id == id } || custom(id) != nil }
-    static func customID(_ colors: [NSColor]) -> String { "custom:" + colors.prefix(2).map(hex).joined(separator: ",") }
+    static func customID(_ colors: [NSColor]) -> String { "custom:" + colors.prefix(3).map(hex).joined(separator: ",") }
     static func customColors(_ id: String) -> [NSColor]? {
         guard id.hasPrefix("custom:") else { return nil }
         let colors = id.dropFirst(7).split(separator: ",").compactMap { parse(String($0)) }
-        return (1...2).contains(colors.count) && colors.count == id.dropFirst(7).split(separator: ",").count ? colors : nil
+        return (1...3).contains(colors.count) && colors.count == id.dropFirst(7).split(separator: ",").count ? colors : nil
     }
     static func custom(_ id: String) -> SpacePalette? {
         guard let colors = customColors(id), let first = colors.first?.usingColorSpace(.sRGB) else { return nil }
@@ -74,7 +77,8 @@ struct SpacePalette: Identifiable {
         func hsb(_ s: CGFloat, _ b: CGFloat) -> Color { Color(nsColor: NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).withHue(hue, saturation: s * strength, brightness: b)) }
         let glow = colors.count > 1 ? colors[1] : NSColor(hue: (hue + 0.09).truncatingRemainder(dividingBy: 1), saturation: saturation, brightness: first.brightnessComponent, alpha: 1)
         return SpacePalette(id: id, name: "Custom", accent: Color(nsColor: first), glow: Color(nsColor: glow),
-            light: hsb(0.055, 1), dark: hsb(0.5, 0.18), lightSidebar: hsb(0.16, 1), darkSidebar: hsb(0.55, 0.27))
+            light: hsb(0.055, 1), dark: hsb(0.5, 0.18), lightSidebar: hsb(0.16, 1), darkSidebar: hsb(0.55, 0.27),
+            third: colors.count > 2 ? Color(nsColor: colors[2]) : nil)
     }
     static func hex(_ color: NSColor) -> String {
         let c = color.usingColorSpace(.sRGB) ?? color

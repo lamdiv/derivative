@@ -8,7 +8,7 @@ struct ThemePicker: View {
     @ObservedObject var model: BrowserModel
     let spaceID: String
     /// Dot positions in the field, 0…1 on both axes: x is hue, y runs from
-    /// strong color at the top to a soft pastel at the bottom.
+    /// a soft pastel at the top to strong color at the bottom.
     @State private var dots: [CGPoint] = []
     @State private var dragging: Int?
     private let fieldHeight: CGFloat = 176
@@ -18,11 +18,11 @@ struct ThemePicker: View {
 
     static func color(at point: CGPoint) -> NSColor {
         let y = min(1, max(0, point.y))
-        return NSColor(hue: min(0.999, max(0, point.x)), saturation: 0.92 - 0.74 * y, brightness: 0.86 + 0.12 * y, alpha: 1).usingColorSpace(.sRGB)!
+        return NSColor(hue: min(0.999, max(0, point.x)), saturation: 0.18 + 0.74 * y, brightness: 0.98 - 0.12 * y, alpha: 1).usingColorSpace(.sRGB)!
     }
     static func point(for color: NSColor) -> CGPoint {
         let c = color.usingColorSpace(.sRGB) ?? color
-        return CGPoint(x: c.hueComponent, y: min(1, max(0, (0.92 - c.saturationComponent) / 0.74)))
+        return CGPoint(x: c.hueComponent, y: min(1, max(0, (c.saturationComponent - 0.18) / 0.74)))
     }
 
     var body: some View {
@@ -51,23 +51,20 @@ struct ThemePicker: View {
         GeometryReader { geometry in
             let size = geometry.size
             ZStack(alignment: .topLeading) {
-                // A faint hint of where each color lives, under a dotted grid, like Arc's.
-                RoundedRectangle(cornerRadius: 14)
-                    .fill(LinearGradient(colors: stride(from: 0.0, through: 1.0, by: 1.0/12).map { Color(nsColor: Self.color(at: CGPoint(x: $0, y: 0.5))) }, startPoint: .leading, endPoint: .trailing))
-                    .opacity(model.dark ? 0.16 : 0.22)
-                    .overlay(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [.clear, model.ink.opacity(0.05)], startPoint: .top, endPoint: .bottom)))
+                // A plain grey dotted field, like Arc's: the dots carry the color.
+                RoundedRectangle(cornerRadius: 14).fill(model.ink.opacity(model.dark ? 0.06 : 0.05))
                 Canvas { context, size in
-                    let step: CGFloat = 11
+                    let step: CGFloat = 6
                     var y = step / 2
-                    while y < size.height { var x = step / 2; while x < size.width { context.fill(Path(ellipseIn: CGRect(x: x - 0.75, y: y - 0.75, width: 1.5, height: 1.5)), with: .color(model.ink.opacity(0.16))); x += step }; y += step }
+                    while y < size.height { var x = step / 2; while x < size.width { context.fill(Path(ellipseIn: CGRect(x: x - 0.6, y: y - 0.6, width: 1.2, height: 1.2)), with: .color(model.ink.opacity(0.13))); x += step }; y += step }
                 }.clipShape(RoundedRectangle(cornerRadius: 14)).allowsHitTesting(false)
                 if dots.count > 1 {
-                    Path { path in path.move(to: position(dots[0], size)); path.addLine(to: position(dots[1], size)) }
-                        .stroke(.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                    Path { path in path.addLines(dots.map { position($0, size) }) }
+                        .stroke(model.ink.opacity(0.25), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                 }
                 ForEach(Array(dots.enumerated()).reversed(), id: \.offset) { index, dot in
                     Circle().fill(Color(nsColor: Self.color(at: dot)))
-                        .frame(width: index == 0 ? 34 : 24, height: index == 0 ? 34 : 24)
+                        .frame(width: index == 0 ? 32 : 20, height: index == 0 ? 32 : 20)
                         .overlay(Circle().strokeBorder(.white, lineWidth: 3))
                         .shadow(color: .black.opacity(0.25), radius: 4, y: 1)
                         .scaleEffect(dragging == index ? 1.12 : 1)
@@ -77,7 +74,7 @@ struct ThemePicker: View {
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                let point = CGPoint(x: min(1, max(0, (value.location.x - 18) / (size.width - 36))), y: min(1, max(0, (value.location.y - 18) / (size.height - 36))))
+                let point = CGPoint(x: min(1, max(0, (value.location.x - 18) / (size.width - 36))), y: min(1, max(0, (value.location.y - 50) / (size.height - 90))))
                 if dragging == nil {
                     // Grab the nearest dot, as Arc does.
                     dragging = dots.indices.min { distance(dots[$0], value.startLocation, size) < distance(dots[$1], value.startLocation, size) } ?? 0
@@ -93,9 +90,9 @@ struct ThemePicker: View {
             .overlay(alignment: .bottom) {
                 HStack(spacing: 14) {
                     Button { removeDot() } label: { Image(systemName: "minus").frame(width: 22, height: 22).contentShape(Rectangle()) }
-                        .disabled(dots.count < 2).help("Use one color").accessibilityLabel("Remove second color")
+                        .disabled(dots.count < 2).help("Remove a color").accessibilityLabel("Remove a color")
                     Button { addDot() } label: { Image(systemName: "plus").frame(width: 22, height: 22).contentShape(Rectangle()) }
-                        .disabled(dots.count > 1).help("Add a second color for a gradient").accessibilityLabel("Add second color")
+                        .disabled(dots.count > 2).help("Add a color to the gradient").accessibilityLabel("Add a color")
                 }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(model.ink.opacity(0.7)).padding(.bottom, 6)
             }
         }
@@ -121,7 +118,7 @@ struct ThemePicker: View {
     }
 
     private func position(_ dot: CGPoint, _ size: CGSize) -> CGPoint {
-        CGPoint(x: 18 + dot.x * (size.width - 36), y: 18 + dot.y * (size.height - 36))
+        CGPoint(x: 18 + dot.x * (size.width - 36), y: 50 + dot.y * (size.height - 90))
     }
     private func distance(_ dot: CGPoint, _ location: CGPoint, _ size: CGSize) -> CGFloat {
         let p = position(dot, size); return hypot(p.x - location.x, p.y - location.y)
@@ -132,13 +129,13 @@ struct ThemePicker: View {
         else { dots = [Self.point(for: NSColor(palette.accent))] }
     }
     private func addDot() {
-        guard let first = dots.first, dots.count < 2 else { return }
-        withAnimation(.spring(response: 0.3)) { dots.append(CGPoint(x: (first.x + 0.12).truncatingRemainder(dividingBy: 1), y: min(1, first.y + 0.15))) }
+        guard let last = dots.last, dots.count < 3 else { return }
+        withAnimation(.spring(response: 0.3)) { dots.append(CGPoint(x: (last.x + 0.12).truncatingRemainder(dividingBy: 1), y: last.y < 0.7 ? last.y + 0.18 : last.y - 0.3)) }
         apply()
     }
     private func removeDot() {
         guard dots.count > 1 else { return }
-        withAnimation(.spring(response: 0.3)) { dots = [dots[0]] }
+        withAnimation(.spring(response: 0.3)) { _ = dots.popLast() }
         apply()
     }
     private func apply() { model.send("space.color", id: spaceID, ["color": SpacePalette.customID(dots.map(Self.color))]) }

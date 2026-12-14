@@ -112,6 +112,7 @@ struct BrowserDownload: Identifiable {
     var surface: Color { palette.surface(dark: dark, strength: strength) }
     var sidebarSurface: Color { palette.sidebar(dark: dark, strength: strength) }
     var sidebarGlow: Color { palette.sidebarGlow(dark: dark, strength: strength) }
+    var sidebarThird: Color? { palette.sidebarThird(dark: dark, strength: strength) }
     var wash: Color { dark ? .white.opacity(0.065) : .black.opacity(0.035) }
     var accent: Color { palette.accent }
     init(store: BrowserStore) {
