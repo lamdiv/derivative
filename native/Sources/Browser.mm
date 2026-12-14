@@ -786,6 +786,18 @@ class BrowserApp final : public CefApp, public CefBrowserProcessHandler {
     const std::string url = command->HasSwitch("url") && IsWebsite(command->GetSwitchValue("url")) ? command->GetSwitchValue("url").ToString() : "";
     DerivativeReady(url.c_str());
   }
+  // With an explicit helper path Chromium launches every process from the base
+  // helper; send renderers and the GPU process to their own variants, which carry
+  // the JIT entitlement (and show as "Calculus (Renderer)" / "(GPU)").
+  void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> command) override {
+    const std::string type = command->GetSwitchValue("type");
+    const std::string suffix = type == "renderer" ? " (Renderer)" : type == "gpu-process" ? " (GPU)" : "";
+    if (suffix.empty()) return;
+    NSString* name = [@"Calculus" stringByAppendingString:@(suffix.c_str())];
+    NSString* path = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:
+        [NSString stringWithFormat:@"%@.app/Contents/MacOS/%@", name, name]];
+    if ([NSFileManager.defaultManager isExecutableFileAtPath:path]) command->SetProgram(path.UTF8String);
+  }
  private:
   IMPLEMENT_REFCOUNTING(BrowserApp);
 };
@@ -998,6 +1010,9 @@ int main(int argc, char* argv[]) {
     [DerivativeApplication sharedApplication];
     [NSApp setActivationPolicy:(getenv("DERIVATIVE_NATIVE_AUTOMATED") && std::string(getenv("DERIVATIVE_NATIVE_AUTOMATED")) == "1") ? NSApplicationActivationPolicyAccessory : NSApplicationActivationPolicyRegular];
     CefSettings settings;
+    // Helper processes are named "Calculus", "Calculus (Renderer)"… in Activity Monitor (build.py makes the bundles).
+    NSString* helper = [NSBundle.mainBundle.privateFrameworksPath stringByAppendingPathComponent:@"Calculus.app/Contents/MacOS/Calculus"];
+    CefString(&settings.browser_subprocess_path) = helper.UTF8String;
     NSString* profile = NSProcessInfo.processInfo.environment[@"DERIVATIVE_NATIVE_USER_DATA"];
     const bool development = DerivativeKeychain::DevelopmentBuild();
     if (!profile) profile = [NSHomeDirectory() stringByAppendingPathComponent:development ? @"Library/Application Support/Derivative Development" : @"Library/Application Support/Derivative Native Prototype"];

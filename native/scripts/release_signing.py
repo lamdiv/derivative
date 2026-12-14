@@ -23,6 +23,9 @@ ENTITLEMENTS = {
     'helper': {},
 }
 HELPER_ROLES = ('', ' (Alerts)', ' (GPU)', ' (Plugin)', ' (Renderer)')
+# What Activity Monitor shows for Chromium's helper processes ("Calculus (Renderer)"…), like Arc's "Aperitif".
+# Browser.mm points CEF at the same name.
+HELPER_NAME = 'Calculus'
 MACHO_MAGIC = {bytes.fromhex(value) for value in (
     'feedface', 'cefaedfe', 'feedfacf', 'cffaedfe', 'cafebabe', 'bebafeca',
     'cafebabf', 'bfbafeca')}
@@ -76,8 +79,8 @@ def signing_plan(app):
         plan.extend(components)
         plan.append((sparkle, None))
     for role in HELPER_ROLES:
-        helper = frameworks / f'Derivative Helper{role}.app'
-        executable = helper / 'Contents/MacOS' / f'Derivative Helper{role}'
+        helper = frameworks / f'{HELPER_NAME}{role}.app'
+        executable = helper / 'Contents/MacOS' / f'{HELPER_NAME}{role}'
         if not executable.is_file():
             raise RuntimeError(f'Missing helper: {helper.name}')
         plan.append((helper, 'jit' if role in (' (GPU)', ' (Renderer)') else 'helper'))
