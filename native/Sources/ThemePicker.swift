@@ -26,37 +26,23 @@ struct ThemePicker: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("Theme").font(.system(size: 13, weight: .semibold))
-                Text(space?.name ?? "").font(.system(size: 12)).foregroundStyle(.secondary)
-                Spacer()
-                Button { addOrRemoveDot() } label: {
-                    Image(systemName: dots.count > 1 ? "minus" : "plus").font(.system(size: 11, weight: .semibold)).frame(width: 24, height: 24)
-                        .background(model.ink.opacity(0.08), in: Circle())
-                }.buttonStyle(.plain).help(dots.count > 1 ? "Use one color" : "Add a second color for a gradient")
-                    .accessibilityLabel(dots.count > 1 ? "Remove second color" : "Add second color")
-            }
+        VStack(spacing: 12) {
             field
-            HStack(spacing: 7) {
+            HStack(spacing: 6) {
                 ForEach(SpacePalette.all) { palette in
                     Button { choose(palette.id) } label: {
                         Circle().fill(LinearGradient(colors: [palette.accent, palette.glow], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .frame(width: 20, height: 20)
-                            .overlay(Circle().strokeBorder(.white.opacity(color == palette.id ? 0.95 : 0), lineWidth: 2))
-                            .shadow(color: .black.opacity(0.15), radius: 1, y: 0.5)
+                            .frame(width: 19, height: 19)
+                            .overlay(Circle().strokeBorder(.white.opacity(color == palette.id ? 0.95 : 0.35), lineWidth: color == palette.id ? 2 : 0.5))
                             .contentShape(Circle())
                     }.buttonStyle(.plain).help(palette.name).accessibilityLabel(palette.name+" theme").accessibilityValue(color == palette.id ? "Selected" : "")
                 }
             }.frame(maxWidth: .infinity)
-            HStack(spacing: 8) {
-                segmented([("system", "circle.lefthalf.filled", "Auto"), ("light", "sun.max", "Light"), ("dark", "moon", "Dark")],
-                          value: model.store.state.preferences.theme) { model.send("preferences", ["theme": $0]) }
-                segmented([("soft", "drop", "Soft"), ("vivid", "sparkles", "Vivid")],
-                          value: model.store.state.preferences.colorIntensity ?? "soft") { model.send("preferences", ["colorIntensity": $0]) }
+            IntensityWave(value: SpacePalette.strength(model.store.state.preferences.colorIntensity), ink: model.ink) {
+                model.send("preferences", ["colorIntensity": String(format: "%.2f", $0)])
             }
         }
-        .padding(16).frame(width: 300)
+        .padding(14).frame(width: 290)
         .onAppear(perform: load)
         .onChange(of: color) { _, _ in if dragging == nil { load() } }
     }
@@ -65,27 +51,33 @@ struct ThemePicker: View {
         GeometryReader { geometry in
             let size = geometry.size
             ZStack(alignment: .topLeading) {
+                // A faint hint of where each color lives, under a dotted grid, like Arc's.
                 RoundedRectangle(cornerRadius: 14)
-                    .fill(LinearGradient(colors: stride(from: 0.0, through: 1.0, by: 1.0/12).map { Color(nsColor: Self.color(at: CGPoint(x: $0, y: 0))) }, startPoint: .leading, endPoint: .trailing))
-                    .overlay(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [.white.opacity(0), .white.opacity(0.78)], startPoint: .top, endPoint: .bottom)))
-                    .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(.white.opacity(0.18), lineWidth: 0.5))
+                    .fill(LinearGradient(colors: stride(from: 0.0, through: 1.0, by: 1.0/12).map { Color(nsColor: Self.color(at: CGPoint(x: $0, y: 0.5))) }, startPoint: .leading, endPoint: .trailing))
+                    .opacity(model.dark ? 0.16 : 0.22)
+                    .overlay(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(colors: [.clear, model.ink.opacity(0.05)], startPoint: .top, endPoint: .bottom)))
+                Canvas { context, size in
+                    let step: CGFloat = 11
+                    var y = step / 2
+                    while y < size.height { var x = step / 2; while x < size.width { context.fill(Path(ellipseIn: CGRect(x: x - 0.75, y: y - 0.75, width: 1.5, height: 1.5)), with: .color(model.ink.opacity(0.16))); x += step }; y += step }
+                }.clipShape(RoundedRectangle(cornerRadius: 14)).allowsHitTesting(false)
                 if dots.count > 1 {
                     Path { path in path.move(to: position(dots[0], size)); path.addLine(to: position(dots[1], size)) }
-                        .stroke(.white.opacity(0.8), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
+                        .stroke(.white.opacity(0.7), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
                 }
-                ForEach(Array(dots.enumerated()), id: \.offset) { index, dot in
+                ForEach(Array(dots.enumerated()).reversed(), id: \.offset) { index, dot in
                     Circle().fill(Color(nsColor: Self.color(at: dot)))
-                        .frame(width: index == 0 ? 24 : 18, height: index == 0 ? 24 : 18)
+                        .frame(width: index == 0 ? 34 : 24, height: index == 0 ? 34 : 24)
                         .overlay(Circle().strokeBorder(.white, lineWidth: 3))
-                        .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-                        .scaleEffect(dragging == index ? 1.15 : 1)
+                        .shadow(color: .black.opacity(0.25), radius: 4, y: 1)
+                        .scaleEffect(dragging == index ? 1.12 : 1)
                         .position(position(dot, size))
                         .accessibilityHidden(true)
                 }
             }
             .contentShape(Rectangle())
             .gesture(DragGesture(minimumDistance: 0).onChanged { value in
-                let point = CGPoint(x: min(1, max(0, value.location.x / size.width)), y: min(1, max(0, value.location.y / size.height)))
+                let point = CGPoint(x: min(1, max(0, (value.location.x - 18) / (size.width - 36))), y: min(1, max(0, (value.location.y - 18) / (size.height - 36))))
                 if dragging == nil {
                     // Grab the nearest dot, as Arc does.
                     dragging = dots.indices.min { distance(dots[$0], value.startLocation, size) < distance(dots[$1], value.startLocation, size) } ?? 0
@@ -94,9 +86,22 @@ struct ThemePicker: View {
                 withAnimation(.interactiveSpring(response: 0.18)) { dots[dragging ?? 0] = point }
                 apply()
             }.onEnded { _ in withAnimation(.spring(response: 0.25)) { dragging = nil } })
+            .overlay(alignment: .top) {
+                segmented([("system", "sparkles", "Auto"), ("light", "sun.max.fill", "Light"), ("dark", "moon.fill", "Dark")],
+                          value: model.store.state.preferences.theme) { model.send("preferences", ["theme": $0]) }.padding(.top, 8)
+            }
+            .overlay(alignment: .bottom) {
+                HStack(spacing: 14) {
+                    Button { removeDot() } label: { Image(systemName: "minus").frame(width: 22, height: 22).contentShape(Rectangle()) }
+                        .disabled(dots.count < 2).help("Use one color").accessibilityLabel("Remove second color")
+                    Button { addDot() } label: { Image(systemName: "plus").frame(width: 22, height: 22).contentShape(Rectangle()) }
+                        .disabled(dots.count > 1).help("Add a second color for a gradient").accessibilityLabel("Add second color")
+                }.buttonStyle(.plain).font(.system(size: 13, weight: .medium)).foregroundStyle(model.ink.opacity(0.7)).padding(.bottom, 6)
+            }
         }
-        .frame(height: fieldHeight)
-        .accessibilityElement().accessibilityLabel("Theme color").accessibilityValue(SpacePalette.named(color).name)
+        .frame(height: 262)
+        .background(model.ink.opacity(0.04), in: RoundedRectangle(cornerRadius: 14))
+        .accessibilityElement(children: .contain).accessibilityLabel("Theme color").accessibilityValue(SpacePalette.named(color).name)
         .accessibilityAdjustableAction { direction in
             guard !dots.isEmpty else { return }
             dots[0].x = (dots[0].x + (direction == .increment ? 1.0/24 : -1.0/24) + 1).truncatingRemainder(dividingBy: 1); apply()
@@ -107,16 +112,16 @@ struct ThemePicker: View {
         HStack(spacing: 2) {
             ForEach(options, id: \.0) { id, icon, title in
                 Button { select(id) } label: {
-                    Image(systemName: icon).font(.system(size: 12, weight: .medium)).frame(maxWidth: .infinity).frame(height: 26)
-                        .background(value == id ? model.ink.opacity(0.14) : .clear, in: RoundedRectangle(cornerRadius: 7))
-                        .contentShape(RoundedRectangle(cornerRadius: 7))
-                }.buttonStyle(.plain).help(title).accessibilityLabel(title).accessibilityValue(value == id ? "Selected" : "")
+                    Image(systemName: icon).font(.system(size: 11, weight: .medium)).frame(width: 26, height: 22)
+                        .background(value == id ? model.ink.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(RoundedRectangle(cornerRadius: 6))
+                }.buttonStyle(.plain).foregroundStyle(model.ink.opacity(value == id ? 0.9 : 0.55)).help(title).accessibilityLabel(title).accessibilityValue(value == id ? "Selected" : "")
             }
-        }.padding(2).background(model.ink.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+        }
     }
 
     private func position(_ dot: CGPoint, _ size: CGSize) -> CGPoint {
-        CGPoint(x: 10 + dot.x * (size.width - 20), y: 10 + dot.y * (size.height - 20))
+        CGPoint(x: 18 + dot.x * (size.width - 36), y: 18 + dot.y * (size.height - 36))
     }
     private func distance(_ dot: CGPoint, _ location: CGPoint, _ size: CGSize) -> CGFloat {
         let p = position(dot, size); return hypot(p.x - location.x, p.y - location.y)
@@ -126,16 +131,59 @@ struct ThemePicker: View {
         if let colors = SpacePalette.customColors(color) { dots = colors.map(Self.point) }
         else { dots = [Self.point(for: NSColor(palette.accent))] }
     }
-    private func addOrRemoveDot() {
-        withAnimation(.spring(response: 0.3)) {
-            if dots.count > 1 { dots = [dots[0]] }
-            else if let first = dots.first { dots.append(CGPoint(x: (first.x + 0.12).truncatingRemainder(dividingBy: 1), y: first.y)) }
-        }
+    private func addDot() {
+        guard let first = dots.first, dots.count < 2 else { return }
+        withAnimation(.spring(response: 0.3)) { dots.append(CGPoint(x: (first.x + 0.12).truncatingRemainder(dividingBy: 1), y: min(1, first.y + 0.15))) }
+        apply()
+    }
+    private func removeDot() {
+        guard dots.count > 1 else { return }
+        withAnimation(.spring(response: 0.3)) { dots = [dots[0]] }
         apply()
     }
     private func apply() { model.send("space.color", id: spaceID, ["color": SpacePalette.customID(dots.map(Self.color))]) }
     private func choose(_ id: String) {
         model.send("space.color", id: spaceID, ["color": id])
         withAnimation(.spring(response: 0.3)) { load() }
+    }
+}
+
+/// Arc-style wavy slider: the wave grows taller and stronger toward Vivid.
+private struct IntensityWave: View {
+    let value: CGFloat
+    let ink: Color
+    let change: (CGFloat) -> Void
+    @State private var live: CGFloat?
+    var body: some View {
+        let current = live ?? value
+        GeometryReader { geometry in
+            let width = geometry.size.width - 14
+            ZStack(alignment: .leading) {
+                wave(width: geometry.size.width, height: geometry.size.height).stroke(ink.opacity(0.18), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                if current > 0.02 {
+                    wave(width: geometry.size.width, height: geometry.size.height).trim(from: 0, to: 7/geometry.size.width + current * width / geometry.size.width)
+                        .stroke(ink.opacity(0.55), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                }
+                Capsule().fill(.white).frame(width: 12, height: 30).shadow(color: .black.opacity(0.25), radius: 2, y: 1)
+                    .offset(x: current * width + 1)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 0).onChanged { drag in
+                let next = min(1, max(0, (drag.location.x - 7) / width)); live = next; change(next)
+            }.onEnded { _ in live = nil })
+        }
+        .frame(height: 34)
+        .accessibilityElement().accessibilityLabel("Color intensity").accessibilityValue("\(Int(current * 100)) percent")
+        .accessibilityAdjustableAction { change(min(1, max(0, current + ($0 == .increment ? 0.1 : -0.1)))) }
+    }
+    private func wave(width: CGFloat, height: CGFloat) -> Path {
+        Path { path in
+            let mid = height / 2
+            path.move(to: CGPoint(x: 0, y: mid))
+            for x in stride(from: CGFloat(0), through: width, by: 1) {
+                let amplitude = 3 + 7 * (x / width)
+                path.addLine(to: CGPoint(x: x, y: mid + sin(x / width * .pi * 14) * amplitude))
+            }
+        }
     }
 }

@@ -21,12 +21,21 @@ struct SpacePalette: Identifiable {
     func sidebar(dark: Bool) -> Color { dark ? mix(tone(0x1D1D21), darkSidebar, 0.38) : lightSidebar }
     // Vivid pushes the Space color further into the window frame and sidebar.
     // The webpage itself always stays neutral.
-    func surface(dark: Bool, vivid: Bool) -> Color { vivid ? mix(surface(dark: dark), accent, dark ? 0.06 : 0.14) : surface(dark: dark) }
-    func sidebar(dark: Bool, vivid: Bool) -> Color { vivid ? mix(sidebar(dark: dark), accent, dark ? 0.09 : 0.20) : sidebar(dark: dark) }
+    // Strength runs from 0 (Soft) to 1 (Vivid); the theme picker's slider sets anything between.
+    func surface(dark: Bool, strength: CGFloat) -> Color { strength > 0 ? mix(surface(dark: dark), accent, (dark ? 0.06 : 0.14) * strength) : surface(dark: dark) }
+    func sidebar(dark: Bool, strength: CGFloat) -> Color { strength > 0 ? mix(sidebar(dark: dark), accent, (dark ? 0.09 : 0.20) * strength) : sidebar(dark: dark) }
     /// The far end of the sidebar gradient.
-    func sidebarGlow(dark: Bool, vivid: Bool) -> Color { mix(sidebar(dark: dark, vivid: vivid), glow, dark ? (vivid ? 0.10 : 0.06) : (vivid ? 0.32 : 0.24)) }
-    func gradient(dark: Bool, vivid: Bool) -> LinearGradient {
-        LinearGradient(colors: [sidebar(dark: dark, vivid: vivid), sidebarGlow(dark: dark, vivid: vivid)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    func sidebarGlow(dark: Bool, strength: CGFloat) -> Color { mix(sidebar(dark: dark, strength: strength), glow, dark ? 0.06 + 0.04 * strength : 0.24 + 0.08 * strength) }
+    func gradient(dark: Bool, strength: CGFloat) -> LinearGradient {
+        LinearGradient(colors: [sidebar(dark: dark, strength: strength), sidebarGlow(dark: dark, strength: strength)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    func surface(dark: Bool, vivid: Bool) -> Color { surface(dark: dark, strength: vivid ? 1 : 0) }
+    func sidebar(dark: Bool, vivid: Bool) -> Color { sidebar(dark: dark, strength: vivid ? 1 : 0) }
+    func sidebarGlow(dark: Bool, vivid: Bool) -> Color { sidebarGlow(dark: dark, strength: vivid ? 1 : 0) }
+    func gradient(dark: Bool, vivid: Bool) -> LinearGradient { gradient(dark: dark, strength: vivid ? 1 : 0) }
+    /// "soft", "vivid", or a number from the picker's slider ("0.40").
+    static func strength(_ intensity: String?) -> CGFloat {
+        intensity == "vivid" ? 1 : intensity.flatMap { Double($0) }.map { CGFloat(min(1, max(0, $0))) } ?? 0
     }
     private func mix(_ base: Color, _ other: Color, _ amount: CGFloat) -> Color {
         guard let from = NSColor(base).usingColorSpace(.sRGB), let to = NSColor(other).usingColorSpace(.sRGB),

@@ -150,7 +150,7 @@ struct SettingsView: View {
                 }
             }
             group("Color") {
-                option("sparkles", "Intensity", hint: "Vivid tints the whole window with the Space color.", key: "colorIntensity", value: model.store.state.preferences.colorIntensity ?? "soft", options: [("soft", "Soft"), ("vivid", "Vivid")])
+                option("sparkles", "Intensity", hint: "Vivid tints the whole window with the Space color.", key: "colorIntensity", value: model.vivid ? "vivid" : "soft", options: [("soft", "Soft"), ("vivid", "Vivid")])
             }
             group("Sidebar") {
                 option("sidebar.left", "Position", key: "sidebarSide", value: model.store.state.preferences.sidebarSide ?? "left", options: [("left", "Left"), ("right", "Right")])

@@ -271,7 +271,7 @@ import SwiftUI
             if let value = values["restoreSession"] { store.state.preferences.restoreSession = value == "true" }
             if let value = values["archiveAfterHours"].flatMap(Int.init), [0, 12, 24, 168].contains(value) { store.state.preferences.archiveAfterHours = value }
             if let value = values["restoreSession"], value != "true" { store.state.closedTabs = nil; store.state.split = nil }
-            if let value = values["colorIntensity"], ["soft", "vivid"].contains(value) { store.state.preferences.colorIntensity = value }
+            if let value = values["colorIntensity"], ["soft", "vivid"].contains(value) || Double(value).map({ (0...1).contains($0) }) == true { store.state.preferences.colorIntensity = value }
             if let value = values["tabSleepMinutes"].flatMap(Int.init), [0, 15, 30, 120].contains(value) { store.state.preferences.tabSleepMinutes = value }
             store.persist(); applyPreferences(); layout()
         case "clear.request":
