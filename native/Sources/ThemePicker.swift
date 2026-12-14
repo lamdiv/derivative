@@ -51,8 +51,12 @@ struct ThemePicker: View {
         GeometryReader { geometry in
             let size = geometry.size
             ZStack(alignment: .topLeading) {
-                // A plain grey dotted field, like Arc's: the dots carry the color.
-                RoundedRectangle(cornerRadius: 14).fill(model.ink.opacity(model.dark ? 0.06 : 0.05))
+                // The color map itself (soft, so the dots stand out), under a dotted grid:
+                // hues left to right, pastel at the top fading into stronger color below.
+                RoundedRectangle(cornerRadius: 14)
+                    .fill(LinearGradient(colors: stride(from: 0.0, through: 1.0, by: 1.0/24).map { Color(nsColor: Self.color(at: CGPoint(x: $0, y: 1))) }, startPoint: .leading, endPoint: .trailing))
+                    .overlay(RoundedRectangle(cornerRadius: 14).fill(LinearGradient(stops: [.init(color: .white.opacity(0.92), location: 0), .init(color: .white.opacity(0.75), location: 0.15), .init(color: .white.opacity(0), location: 0.92)], startPoint: .top, endPoint: .bottom)))
+                    .opacity(model.dark ? 0.42 : 0.6).allowsHitTesting(false)
                 Canvas { context, size in
                     let step: CGFloat = 6
                     var y = step / 2
@@ -126,7 +130,11 @@ struct ThemePicker: View {
     private func load() {
         let palette = SpacePalette.named(color)
         if let colors = SpacePalette.customColors(color) { dots = colors.map(Self.point) }
-        else { dots = [Self.point(for: NSColor(palette.accent))] }
+        else {
+            // Presets open with three dots, like Arc: the color, its glow, and a soft companion between them.
+            let accent = Self.point(for: NSColor(palette.accent)), glow = Self.point(for: NSColor(palette.glow))
+            dots = [accent, glow, CGPoint(x: (accent.x + glow.x) / 2, y: max(0, min(accent.y, glow.y) - 0.35))]
+        }
     }
     private func addDot() {
         guard let last = dots.last, dots.count < 3 else { return }
