@@ -6,8 +6,8 @@
 <p align="center">A little space for a curious internet.</p>
 <p align="center"><strong>A native macOS browser, powered by Chromium.</strong><br />Inspired by the little things that made Arc feel like home.</p>
 <p align="center">
-  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v1.0.0/Derivative-1.0.0-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
-  Apple Silicon · macOS 14+ · v1.0.0 · Signed &amp; notarized
+  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v1.0.0-3/Derivative-1.0.0-3-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
+  Apple Silicon · macOS 14+ · v1.0.0 (3) · Signed &amp; notarized
 </p>
 <p align="center">
   <a href="#get-started">Get started</a> ·
@@ -21,7 +21,13 @@
 
 Derivative (d) is a small, independent browser for macOS. Spaces for different parts of your day. Favorite places within reach. A floating sidebar that gets out of the way. Soft pastel themes and native glass that make it feel at home on your Mac.
 
-**Early development · macOS 14+ · Apple Silicon**
+**Version 1.0 · macOS 14+ · Apple Silicon**
+
+[![Derivative 1.0 film: a calm, private browser for Mac](assets/demo/derivative-1.0-promo.jpg)](assets/demo/derivative-1.0-promo.mp4)
+
+**[▶ Watch the Derivative 1.0 film](assets/demo/derivative-1.0-promo.mp4)** (25 seconds, with an original soundtrack).
+
+### A longer tour
 
 [![Derivative feature tour: light appearance, favorites, command search, split view, sidebar relocation, and Spaces](assets/demo/derivative.gif)](assets/demo/derivative.webm)
 
@@ -36,7 +42,9 @@ Music: “Bossa Antigua” by Kevin MacLeod, licensed under CC BY 4.0. [Soundtra
 | **Spaces** | Separate website sign-ins, colors, and favorites. Swipe to switch. |
 | **Your favorite places** | Up to 12 favorites per Space. Open favorites have a border; right-click to close their tab while keeping the saved tile. |
 | **A quieter sidebar** | Put it on the left or right. Keep it fixed, floating, or hidden, and drag its inner edge to resize. |
-| **Search, one shortcut away** | Press **⌘T**, type, and confirm. A new tab opens when you're ready. |
+| **Extensions** | Install ad blockers, Dark Reader and more from the Chrome Web Store through the **Extensions** menu, and pin them next to the address bar. Each Space keeps its own. |
+| **Private Spaces** | Press **⇧⌘N** for a Space that forgets everything when you close it. |
+| **Search, one shortcut away** | Press **⌘T**, type, and confirm. A new tab opens when you're ready. Remove a past page from suggestions with its × or **⇧⌫**. |
 | **Passwords, carried over** | Import password CSVs through native settings, choose how to handle duplicates, and keep credentials separate for each Space. |
 | **Bring your bookmarks** | Settings → Import brings over bookmarks and history from browser profiles or exported bookmark HTML. |
 | **Tabs that stay tidy** | Pin tabs, make folders, or clear Today while keeping pinned tabs and favorites. |
@@ -47,9 +55,9 @@ The interface is built with **SwiftUI and AppKit**. Websites run in **Chromium t
 
 ## Get started
 
-**[Download for macOS (.dmg)](https://github.com/lamdiv/derivative/releases/download/v1.0.0/Derivative-1.0.0-macos-arm64.dmg)** for Apple Silicon, macOS 14 or later. Open the DMG and drag **Derivative** to **Applications**. Find the ZIP alternative, SHA-256 checksums, and release notes on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v1.0.0)**.
+**[Download for macOS (.dmg)](https://github.com/lamdiv/derivative/releases/download/v1.0.0-3/Derivative-1.0.0-3-macos-arm64.dmg)** for Apple Silicon, macOS 14 or later. Open the DMG and drag **Derivative** to **Applications**. Find the ZIP alternative, SHA-256 checksums, and release notes on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v1.0.0-3)**.
 
-The current release is **Developer ID signed and notarized by Apple**, with notarization tickets attached to the app and DMG. macOS may still show its normal downloaded-app confirmation. The older v0.1.0-preview.1 release remains unnotarized. In-app updates via Sparkle are available starting in preview.6 through **Derivative → Check for Updates…**.
+The current release is **Developer ID signed and notarized by Apple**, with notarization tickets attached to the app and DMG. macOS may still show its normal downloaded-app confirmation. Updates arrive in the app: an **Update** button appears in the sidebar, or choose **Derivative → Check for Updates…**.
 
 ### Build from source
 
