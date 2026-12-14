@@ -145,7 +145,7 @@ void FinishIfClosed() {
 }
 class PageFaviconCallback final : public CefDownloadImageCallback {
  public:
-  explicit PageFaviconCallback(std::string page) : page_(std::move(page)) {}
+  PageFaviconCallback(std::string page, bool remember) : page_(std::move(page)), remember_(remember) {}
   void OnDownloadImageFinished(const CefString&, int status, CefRefPtr<CefImage> image) override {
     if (status < 200 || status >= 300 || !image || image->IsEmpty()) return;
     int width = 0, height = 0;
@@ -153,10 +153,11 @@ class PageFaviconCallback final : public CefDownloadImageCallback {
     if (!png || !png->GetSize()) return;
     std::vector<unsigned char> bytes(png->GetSize());
     png->GetData(bytes.data(), bytes.size(), 0);
-    DerivativePageFavicon(page_.c_str(), bytes.data(), static_cast<int>(bytes.size()));
+    DerivativePageFavicon(page_.c_str(), bytes.data(), static_cast<int>(bytes.size()), remember_);
   }
  private:
   const std::string page_;
+  const bool remember_;
   IMPLEMENT_REFCOUNTING(PageFaviconCallback);
 };
 
@@ -399,7 +400,10 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     if (icons.empty() || !IsWebsite(icons.front())) return;
     const std::string page = browser->GetMainFrame()->GetURL().ToString();
     if (!IsWebsite(page)) return;
-    browser->GetHost()->DownloadImage(icons.front(), true, 64, false, new PageFaviconCallback(page));
+    // Icons from private Spaces stay in memory only.
+    auto found = pages.find(id_);
+    const bool remember = found == pages.end() || found->second.space != "private";
+    browser->GetHost()->DownloadImage(icons.front(), true, 64, false, new PageFaviconCallback(page, remember));
   }
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
     auto found = pages.find(id_); if (found == pages.end()) return;

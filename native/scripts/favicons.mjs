@@ -29,11 +29,11 @@ try {
   assert.equal(hits.get('/assets/mark.png'), 1, 'Deduplicate icon downloads');
   assert.equal(hits.get('/'), 1);
   assert.equal(hits.get('/nested/page'), 1);
-  assert.deepEqual(missingHits, ['/favicon.ico', '/'], 'Cache failures without visiting the saved path');
+  assert.deepEqual(missingHits, ['/favicon.ico', '/'], 'Cache failures without visiting the saved path, and load remembered page icons without the network');
   assert.equal(hits.get('/favicon.ico'), 1, 'Deduplicate conventional probes');
   assert.equal([...hits.keys()].some(path => path.includes('unopened') || path.includes('token=')), false, 'Never fetch an unopened path or its query tokens');
   assert.equal(hits.has('/assets/mark.svg'), false, 'Prefer a supported PNG when available');
-  console.log('PASS: real local HTTP favicon discovery after /favicon.ico returns 404.');
+  console.log('PASS: real local HTTP favicon discovery after /favicon.ico returns 404; page icons are remembered across launches (not for private pages).');
 } finally {
   server.closeAllConnections(); missingServer.closeAllConnections();
   await Promise.all([new Promise(resolve => server.close(resolve)), new Promise(resolve => missingServer.close(resolve))]);

@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import CryptoKit
 import ImageIO
 
 /// Public icon requests use no website cookies, credentials, or third-party icon service.
@@ -9,6 +10,8 @@ import ImageIO
     private let failures = NSCache<NSString, NSDate>()
     private var pending: [String: Task<NSImage?, Never>] = [:]
     private nonisolated let session: URLSession
+    /// Icons Chromium loaded for open pages, kept between launches (one PNG per site).
+    var directory: URL?
 
     init() {
         let config = URLSessionConfiguration.ephemeral
@@ -51,7 +54,7 @@ import ImageIO
     static let updated = Notification.Name("DerivativeFaviconUpdated")
     /// Accept the icon Chromium loaded for an open page. It replaces our own
     /// guess only when that is missing or smaller.
-    func store(page value: String, png: Data) {
+    func store(page value: String, png: Data, remember: Bool = true) {
         guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return }
         origin.path = "/"; origin.query = nil
         guard let root = origin.url, let source = CGImageSourceCreateWithData(png as CFData, nil),
@@ -61,6 +64,22 @@ import ImageIO
         let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
         images.setObject(image, forKey: key, cost: cg.width * cg.height * 4); failures.removeObject(forKey: key)
         NotificationCenter.default.post(name: Self.updated, object: root.absoluteString)
+        if remember, let file = saved(root) {
+            Task.detached(priority: .utility) {
+                try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try? png.write(to: file, options: .atomic)
+            }
+        }
+    }
+    private func saved(_ root: URL) -> URL? {
+        guard let directory else { return nil }
+        let name = SHA256.hash(data: Data(root.absoluteString.utf8)).map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(name + ".png")
+    }
+    /// Forget saved icons (with Clear cache).
+    func clearSaved() {
+        guard let directory else { return }
+        try? FileManager.default.removeItem(at: directory)
     }
     func cachedImage(for value: String) -> NSImage? {
         guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return nil }
@@ -76,7 +95,16 @@ import ImageIO
         if let image = images.object(forKey: key as NSString) { return image }
         if let retry = failures.object(forKey: key as NSString), retry.timeIntervalSinceNow > 0 { return nil }
         if let task = pending[key] { return await task.value }
-        let task = Task { await self.load(root: root) }
+        let file = saved(root)
+        let task = Task { () -> NSImage? in
+            // A page's own icon from an earlier visit beats a fresh guess, and needs no network.
+            if let file, let image = await Task.detached(priority: .userInitiated, operation: { () -> NSImage? in
+                guard let data = try? Data(contentsOf: file), let source = CGImageSourceCreateWithData(data as CFData, nil),
+                      let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+                return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+            }).value { return image }
+            return await self.load(root: root)
+        }
         pending[key] = task
         let image = await task.value; pending[key] = nil
         if let image { images.setObject(image, forKey: key as NSString, cost: Int(image.size.width * image.size.height) * 4) }

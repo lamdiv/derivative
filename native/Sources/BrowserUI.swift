@@ -115,6 +115,7 @@ import QuartzCore
     override init() {
         let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_USER_DATA"] ?? NSHomeDirectory()+"/Library/Application Support/Derivative Native Prototype")
         store = BrowserStore(directory: directory)
+        FaviconLoader.shared.directory = directory.appendingPathComponent("Favicons", isDirectory: true)
         model = BrowserModel(store: store)
         window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         sidebarContent = NSHostingView(rootView: SidebarView(model: model))
@@ -663,8 +664,8 @@ import QuartzCore
     controller.model.extensionPopupID = nil
     controller.store.open(String(cString: url)); controller.showActive()
 }
-@_cdecl("DerivativePageFavicon") @MainActor func pageFavicon(_ url: UnsafePointer<CChar>, _ png: UnsafePointer<UInt8>, _ length: Int32) {
-    FaviconLoader.shared.store(page: String(cString: url), png: Data(bytes: png, count: Int(length)))
+@_cdecl("DerivativePageFavicon") @MainActor func pageFavicon(_ url: UnsafePointer<CChar>, _ png: UnsafePointer<UInt8>, _ length: Int32, _ remember: Bool) {
+    FaviconLoader.shared.store(page: String(cString: url), png: Data(bytes: png, count: Int(length)), remember: remember)
 }
 @_cdecl("DerivativeShowError") @MainActor func showError(_ message: UnsafePointer<CChar>) { currentController?.model.error = String(cString: message) }
 @_cdecl("DerivativeShortcut") @MainActor func shortcut(_ key: Int32) {

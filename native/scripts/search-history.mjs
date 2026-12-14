@@ -29,15 +29,19 @@ const app = spawn(await realpath(resolve('native/build/Derivative.app/Contents/M
 let logs = ''; app.stderr.on('data', data => logs += data);
 let stage = 'startup';
 const send = (action, values = {}) => command(driver, action, values);
-const snapshot = () => send('snapshot');
+const snapshot = (query) => send('snapshot', query ? { query } : {});
 const historyRows = s => s.searchResults.filter(r => r.kind === 'history').map(r => r.url);
 try {
   await waitFor(async () => (await snapshot()).state.tabs.length === 1 && !(await snapshot()).homeVisible, 'app did not start');
   stage = 'suggestions';
   await send('search'); await send('searchQuery', { query: 'forget' });
   await waitFor(async () => historyRows(await snapshot()).length === 2, 'history suggestions did not appear');
+  assert.equal((await snapshot()).searchResults[0].kind, 'search', 'Enter searches for typed words first');
+  {const site=await snapshot('exam');assert.equal(site.suggestions[0].url.includes('example.com'),true,'a site that starts with the text comes first');assert.equal(site.suggestions[1].kind,'search');}
+  {const words=await snapshot('forget alpha');assert.equal(words.suggestions[0].kind,'search','words with spaces search first');}
 
   stage = 'shift-delete without picking a row';
+  await waitFor(async () => (await snapshot()).searchFocused, 'search field never took focus');
   await send('searchKey', { shift: true });
   let s = await snapshot();
   assert.equal(historyRows(s).length, 2, '⇧⌫ while typing must edit the text, not remove a suggestion');

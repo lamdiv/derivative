@@ -199,7 +199,7 @@ import Foundation
                 "sidebarMode": controller.model.effectiveSidebarMode, "dark": controller.model.dark, "swipeEdge": controller.model.swipeEdge ?? "", "swipeOffset": controller.model.swipeOffset,
                 "swipeAnimating": controller.model.swipeOutgoing != nil, "swipePreviewCaptured": controller.swipeCapture != nil,
                 "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                "searchText": controller.searchModel?.query ?? "", "searchSelected": controller.searchModel?.selected ?? -1,
+                "searchText": controller.searchModel?.query ?? "", "searchFocused": controller.window.firstResponder is NSTextView, "searchSelected": controller.searchModel?.selected ?? -1,
                 "searchResults": controller.searchModel?.presentation.results.map { ["id": $0.id, "kind": $0.kind, "url": $0.url] } ?? [],
                 "suggestions": nativeSuggestions(command["query"] as? String ?? "", store: controller.store).map { ["id": $0.id, "kind": $0.kind, "url": $0.url] },
                 "downloads": controller.model.downloads.map { ["id": $0.id, "path": $0.path, "name": $0.name, "status": $0.status] },

@@ -27,6 +27,23 @@ import Foundation
         let failure = await missing.image(for: missingBase.appendingPathComponent("missing").absoluteString)
         let cachedFailure = await missing.image(for: missingBase.appendingPathComponent("missing").absoluteString)
         assert(failure == nil && cachedFailure == nil)
+        // An icon Chromium loaded for an open page is remembered across launches,
+        // without any network request; private pages are not written to disk.
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("derivative-favicons-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let png = try Data(contentsOf: URL(fileURLWithPath: "native/Tests/Media/favicon-64.png"))
+        let open = FaviconLoader(); open.directory = folder
+        open.store(page: missingBase.appendingPathComponent("visited/page?q=1").absoluteString, png: png)
+        let secret = FaviconLoader(); secret.directory = folder
+        secret.store(page: "https://private.example/", png: png, remember: false)
+        for _ in 0..<100 where ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
+        precondition((try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.count == 1, "Only the non-private icon is saved")
+        let relaunched = FaviconLoader(); relaunched.directory = folder
+        let remembered = await relaunched.image(for: missingBase.appendingPathComponent("elsewhere").absoluteString)
+        precondition(remembered != nil, "A saved page icon must load after relaunch")
+        let forgotten = FaviconLoader(); forgotten.directory = folder
+        forgotten.clearSaved()
+        precondition(!FileManager.default.fileExists(atPath: folder.path), "Clear cache removes saved icons")
         if CommandLine.arguments.contains("--live") {
             let live = await FaviconLoader().image(for: "https://derivativebrowser.com/")
             precondition(live != nil, "Derivative's live declared favicon must decode")

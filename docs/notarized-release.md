@@ -1,12 +1,11 @@
-# Derivative 1.0.0 (3)
+# Derivative 1.0.0 (4)
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
-## What's new
+## Fixes
 
-- **Remove past pages from suggestions.** In ⌘T or the address bar, click the × on a past page, or pick it with ↑/↓ and press ⇧⌫. It's gone from your history.
-- **Fewer repeats.** A page you visited many times shows up once in suggestions.
-- **Peek crash fixed.** Closing a Shift-click peek right after opening it could crash Derivative.
+- **Enter searches what you type.** "Search for …" is now the first suggestion in ⌘T and the address bar, so it no longer disappears when many tabs and pages match. A typed address, a site that starts with your text ("yout" → YouTube) or a matching command still comes first.
+- **Site icons stay after a restart.** Icons for sites that block simple icon requests are now remembered, so favorites no longer fall back to a letter. Private Spaces are not remembered, and Clear cache removes them.
 
 ## Install or update
 
