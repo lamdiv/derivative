@@ -301,8 +301,9 @@ struct SidebarView: View {
     }
     private var favorites: some View {
         VStack(spacing: 7) {
-            ForEach(Array(favoriteRowSizes(model.store.currentFavorites.count).enumerated()), id: \.offset) { row, count in
-                let start = favoriteRowSizes(model.store.currentFavorites.count).prefix(row).reduce(0, +)
+            let rows = favoriteRowSizes(model.store.currentFavorites.count, perRow: favoritesPerRow(sidebarWidth: model.store.state.preferences.sidebarWidth))
+            ForEach(Array(rows.enumerated()), id: \.offset) { row, count in
+                let start = rows.prefix(row).reduce(0, +)
                 HStack(spacing: 7) {
                     ForEach(Array(model.store.currentFavorites.dropFirst(start).prefix(count))) { favorite in
                         FavoriteTile(model: model, favorite: favorite)

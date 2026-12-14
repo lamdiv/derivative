@@ -127,6 +127,22 @@ import Foundation
         assert(favoriteRowSizes(4) == [2, 2])
         assert(favoriteRowSizes(8) == [3, 3, 2])
         assert(favoriteRowSizes(12) == [3, 3, 3, 3])
+        precondition(favoriteRowSizes(4, perRow: 4) == [4])
+        precondition(favoriteRowSizes(5, perRow: 4) == [3, 2], "no lone last tile")
+        precondition(favoriteRowSizes(6, perRow: 4) == [4, 2])
+        precondition(favoriteRowSizes(9, perRow: 4) == [4, 3, 2])
+        precondition(favoriteRowSizes(12, perRow: 4) == [4, 4, 4])
+        precondition(favoritesPerRow(sidebarWidth: 252) == 3 && favoritesPerRow(sidebarWidth: 288) == 4)
+        // Sign-in and verification steps stay out of history.
+        for step in ["https://www.facebook.com/two_step_verification/two_factor/?encrypted_context=AWS", "https://accounts.google.com/v3/signin/identifier",
+                     "https://github.com/login", "https://example.com/oauth/authorize?client_id=1", "https://app.example.com/cb?code=abc&state=x",
+                     "https://example.com/password_reset/confirm"] {
+            precondition(SavedBrowserState.isSignInStep(step), step)
+        }
+        for page in ["https://www.youtube.com/watch?v=abc", "https://github.com/lamdiv/derivative", "https://business.facebook.com/latest/inbox/all/?nav_ref=x",
+                     "https://github.com/search?q=login&type=code", "https://news.ycombinator.com/item?id=1"] {
+            precondition(!SavedBrowserState.isSignInStep(page), page)
+        }
         var swipe = SpaceSwipe()
         assert(swipe.update(dx: 1, dy: 40, time: 1, index: 0, count: 3).consumed == false)
         assert(swipe.update(dx: 80, dy: 0, time: 1.01, index: 0, count: 3).consumed == false)

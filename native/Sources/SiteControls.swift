@@ -12,7 +12,10 @@ struct SidebarAddressBar: View {
             Button(action: model.search) {
                 HStack(spacing: 8) {
                     Image(systemName: "magnifyingglass").font(.system(size: 11)).foregroundStyle(.secondary)
-                    Text(model.displayAddress).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.middle)
+                    // Keep the start of the site name readable ("edgeframe.li…", not "edge…e.live"),
+                    // and shrink a little before cutting anything off.
+                    Text(model.displayAddress).font(.system(size: 12, weight: .medium)).lineLimit(1).truncationMode(.tail)
+                        .minimumScaleFactor(0.85).layoutPriority(1)
                     Spacer(minLength: 0)
                 }.padding(.horizontal, 11).frame(maxWidth: .infinity, minHeight: 38, alignment: .leading)
                     .background(addressHovered ? model.wash : .clear, in: RoundedRectangle(cornerRadius: 10)).contentShape(Rectangle())
