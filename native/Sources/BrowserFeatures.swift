@@ -285,7 +285,10 @@ import SwiftUI
                 do { try store.clearHistory() }
                 catch { model.error = "Browsing history could not be fully cleared. Please try again." }
             }
-            else if ["cache", "cookies"].contains(id) { id.withCString { DerivativeClearData($0) } }
+            else if ["cache", "cookies"].contains(id) {
+                if id == "cache" { FaviconLoader.shared.clearSaved() }
+                id.withCString { DerivativeClearData($0) }
+            }
         case "download.cancel": id.withCString { DerivativeCancelDownload($0) }
         case "download.open", "download.reveal":
             guard let download = model.downloads.first(where: { $0.id == id }), !download.path.isEmpty, download.status == "completed" else { return }
