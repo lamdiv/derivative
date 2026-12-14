@@ -1,11 +1,12 @@
-# Derivative 1.0.0 (2)
+# Derivative 1.0.0 (3)
 
-A fix-up for Derivative 1.0. Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
+Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
-## Fixes
+## What's new
 
-- **Clear works again.** Tabs you kept from a Shift-click peek can now be closed, with Clear or with the ×.
-- **Updates show up sooner.** Derivative looks for new versions every hour and when you come back to it, so the sidebar Update button appears soon after a release.
+- **Remove past pages from suggestions.** In ⌘T or the address bar, click the × on a past page, or pick it with ↑/↓ and press ⇧⌫. It's gone from your history.
+- **Fewer repeats.** A page you visited many times shows up once in suggestions.
+- **Peek crash fixed.** Closing a Shift-click peek right after opening it could crash Derivative.
 
 ## Install or update
 
