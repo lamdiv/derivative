@@ -1,10 +1,10 @@
-# Derivative 1.0.0 (6)
+# Derivative 1.0.0 (7)
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **Meet Calculus.** Derivative's helper processes now show up in Activity Monitor as **Calculus**, **Calculus (Renderer)** for web pages and **Calculus (GPU)** for graphics, so it's easy to see what each one does.
+- **Theme picker.** Give each Space any color: drag the dot across the color field, and press + to blend up to three colors. Pick light, dark or auto, and set the intensity with the wavy slider. Open it from the Space's ⋯ menu or by right-clicking a Space (Edit theme…), or in Settings → Appearance → Any color….
 
 ## Install or update
 
