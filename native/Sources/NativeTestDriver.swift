@@ -157,6 +157,8 @@ import Foundation
                     view.cacheDisplay(in: view.bounds, to: rep)
                     try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: command["path"] as? String ?? "/dev/null"))
                 }
+            case "extensionPopupURL": _ = controller.store.state.activeSpaceId.withCString { space in (command["url"] as? String ?? "").withCString { DerivativeShowExtensionPopup(space, $0, 200, 700) } }
+            case "extensionPopupEval": _ = (command["script"] as? String ?? "").withCString { DerivativeTestExtensionPopupEval($0) }
             case "themePicker": controller.model.themePickerSpace = id.isEmpty ? nil : id
             case "updateAvailable": BrowserUpdater.shared.availableVersion = (command["version"] as? String).flatMap { $0.isEmpty ? nil : $0 }
             case "welcomeStep": controller.model.welcomeStep = Int(command["step"] as? String ?? "0") ?? 0
@@ -201,7 +203,7 @@ import Foundation
                 "sidebarMode": controller.model.effectiveSidebarMode, "dark": controller.model.dark, "swipeEdge": controller.model.swipeEdge ?? "", "swipeOffset": controller.model.swipeOffset,
                 "swipeAnimating": controller.model.swipeOutgoing != nil, "swipePreviewCaptured": controller.swipeCapture != nil,
                 "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                "searchText": controller.searchModel?.query ?? "", "searchFocused": controller.window.firstResponder is NSTextView, "searchSelected": controller.searchModel?.selected ?? -1,
+                "searchText": controller.searchModel?.query ?? "", "searchFocused": controller.window.firstResponder is NSTextView, "extensionPopupTitle": String(cString: DerivativeTestExtensionPopupTitle()), "extensionPopupOpen": DerivativeTestExtensionPopupEval(""), "pasteMatchStyleTarget": controller.window.firstResponder.map { responder in sequence(first: responder, next: { $0.nextResponder }).first { $0.responds(to: Selector(("pasteAndMatchStyle:"))) }.map { String(describing: type(of: $0)) } ?? "none:" + String(describing: type(of: responder)) } ?? "", "pasteMatchStyleMenu": NSApp.mainMenu?.items.first { $0.submenu?.title == "Edit" }?.submenu?.items.contains { $0.title == "Paste and Match Style" && $0.keyEquivalent == "v" && $0.keyEquivalentModifierMask == [.command, .shift] } ?? false, "extensions": controller.model.extensions.map(\.id), "searchSelected": controller.searchModel?.selected ?? -1,
                 "searchResults": controller.searchModel?.presentation.results.map { ["id": $0.id, "kind": $0.kind, "url": $0.url] } ?? [],
                 "suggestions": nativeSuggestions(command["query"] as? String ?? "", store: controller.store).map { ["id": $0.id, "kind": $0.kind, "url": $0.url] },
                 "downloads": controller.model.downloads.map { ["id": $0.id, "path": $0.path, "name": $0.name, "status": $0.status] },

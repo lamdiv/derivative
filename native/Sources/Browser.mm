@@ -24,6 +24,8 @@
 #include "include/cef_devtools_message_observer.h"
 #include "include/cef_cookie.h"
 #include "include/cef_task.h"
+#include "include/views/cef_browser_view.h"
+#include "include/views/cef_window.h"
 #include "include/wrapper/cef_helpers.h"
 #include "BrowserKeychain.h"
 #include "include/wrapper/cef_library_loader.h"
@@ -732,14 +734,53 @@ class InternalPageClient final : public CefClient, public CefLifeSpanHandler,
   IMPLEMENT_REFCOUNTING(InternalPageClient);
 };
 
-// Renders an extension's action popup (chrome-extension:// page) in the Space's
-// context. Web links it opens become Derivative tabs instead of new windows.
+std::string extensionPopupTitle;  // Read by the test driver.
+CefRefPtr<CefWindow> extensionPopupWindow;
+CefPoint extensionPopupOrigin;      // Top-left corner, in screen points from the top of the main display.
+CefSize extensionPopupSize(320, 200);
+void PlaceExtensionPopup() {
+  if (!extensionPopupWindow) return;
+  // Keep the popup on the screen it opened on.
+  NSScreen* screen = NSScreen.screens.firstObject; const CGFloat top = screen.frame.size.height;
+  NSPoint anchor = NSMakePoint(extensionPopupOrigin.x, top - extensionPopupOrigin.y);
+  for (NSScreen* candidate in NSScreen.screens) if (NSPointInRect(anchor, candidate.frame)) screen = candidate;
+  NSRect visible = screen.visibleFrame;
+  CGFloat x = std::min(std::max((CGFloat)extensionPopupOrigin.x, NSMinX(visible) + 8), NSMaxX(visible) - extensionPopupSize.width - 8);
+  CGFloat y = std::min(std::max((CGFloat)extensionPopupOrigin.y, top - NSMaxY(visible) + 8), top - NSMinY(visible) - extensionPopupSize.height - 8);
+  extensionPopupWindow->SetBounds(CefRect((int)x, (int)y, extensionPopupSize.width, extensionPopupSize.height));
+}
+
+// Renders an extension's action popup (chrome-extension:// page) the way Chrome
+// does: a Chrome-style browser, so the page has the extension APIs, in a small
+// borderless window that closes when it loses focus. Web links it opens become
+// Derivative tabs instead of new windows.
 class ExtensionPopupClient final : public CefClient, public CefLifeSpanHandler,
-    public CefRequestHandler, public CefDisplayHandler {
+    public CefRequestHandler, public CefDisplayHandler, public CefKeyboardHandler {
  public:
+  explicit ExtensionPopupClient(std::string tab = "") : tab_(std::move(tab)) {}
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
   CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
   CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  CefRefPtr<CefKeyboardHandler> GetKeyboardHandler() override { return this; }
+  // Messages from Helper.cc: the page's size, and chrome.tabs.reload() for the current tab.
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefProcessId, CefRefPtr<CefProcessMessage> message) override {
+    if (message->GetName() == "derivative-reload-tab") {
+      if (auto found = pages.find(tab_); found != pages.end() && found->second.browser) found->second.browser->Reload();
+      return true;
+    }
+    if (message->GetName() == "derivative-popup-size") {
+      auto values = message->GetArgumentList();
+      extensionPopupSize = CefSize(std::min(std::max(values->GetInt(0), 40), 800), std::min(std::max(values->GetInt(1), 30), 600));
+      PlaceExtensionPopup();
+      if (extensionPopupWindow && !extensionPopupWindow->IsVisible()) extensionPopupWindow->Show();
+      return true;
+    }
+    return false;
+  }
+  bool OnPreKeyEvent(CefRefPtr<CefBrowser> browser, const CefKeyEvent& event, CefEventHandle, bool*) override {
+    if (event.type == KEYEVENT_RAWKEYDOWN && event.windows_key_code == 0x1B) { browser->GetHost()->CloseBrowser(false); return true; }
+    return false;
+  }
   bool OnBeforeBrowse(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request, bool, bool) override {
     if (!frame->IsMain()) return false;
     CefURLParts parts;
@@ -757,24 +798,69 @@ class ExtensionPopupClient final : public CefClient, public CefLifeSpanHandler,
     if (IsWebsite(url)) DerivativeExtensionOpenLink(url.ToString().c_str());
     return true;
   }
+  void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override { extensionPopupTitle = title.ToString(); }
   void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
     if (internalPages.count("extension-popup")) internalPages.at("extension-popup")->GetHost()->CloseBrowser(true);
     internalPages["extension-popup"] = browser;
-    browser->GetHost()->SetAutoResizeEnabled(true, CefSize(40, 40), CefSize(800, 600));
     if (quitting) browser->GetHost()->CloseBrowser(true);
-  }
-  bool OnAutoResize(CefRefPtr<CefBrowser> browser, const CefSize& size) override {
-    auto found = internalPages.find("extension-popup");
-    if (found != internalPages.end() && found->second->GetIdentifier() == browser->GetIdentifier()) DerivativeExtensionPopupResized(size.width, size.height);
-    return true;
   }
   void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
     auto found = internalPages.find("extension-popup");
-    if (found != internalPages.end() && found->second->GetIdentifier() == browser->GetIdentifier()) internalPages.erase(found);
+    if (found != internalPages.end() && found->second->GetIdentifier() == browser->GetIdentifier()) {
+      internalPages.erase(found);
+      if (extensionPopupWindow) { auto window = extensionPopupWindow; extensionPopupWindow = nullptr; window->Close(); }
+      DerivativeExtensionPopupClosed();
+    }
     FinishIfClosed();
   }
  private:
+  std::string tab_;
   IMPLEMENT_REFCOUNTING(ExtensionPopupClient);
+};
+
+class ExtensionPopupView final : public CefBrowserViewDelegate {
+ public:
+  cef_runtime_style_t GetBrowserRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+  ChromeToolbarType GetChromeToolbarType(CefRefPtr<CefBrowserView>) override { return CEF_CTT_NONE; }
+ private:
+  IMPLEMENT_REFCOUNTING(ExtensionPopupView);
+};
+
+class ExtensionPopupFrame final : public CefWindowDelegate {
+ public:
+  explicit ExtensionPopupFrame(CefRefPtr<CefBrowserView> view) : view_(view) {}
+  void OnWindowCreated(CefRefPtr<CefWindow> window) override {
+    window->AddChildView(view_);
+    // A floating panel like Chrome's: rounded, with a shadow, above the browser window.
+    if (NSView* content = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(window->GetWindowHandle()); content.window) {
+      NSWindow* panel = content.window;
+      panel.hasShadow = YES; panel.opaque = NO; panel.backgroundColor = NSColor.clearColor;
+      panel.level = NSPopUpMenuWindowLevel;
+      content.wantsLayer = YES; content.layer.cornerRadius = 10; content.layer.masksToBounds = YES;
+    }
+    PlaceExtensionPopup();
+    // Shown once the page reports its size (see Helper.cc); a page that never does still appears.
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 700 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{ if (extensionPopupWindow && !extensionPopupWindow->IsVisible()) extensionPopupWindow->Show(); });
+  }
+  void OnWindowActivationChanged(CefRefPtr<CefWindow> window, bool active) override {
+    if (active) { shown_ = true; view_->RequestFocus(); return; }
+    // Like Chrome: clicking anywhere else closes the popup.
+    if (shown_) if (auto browser = view_->GetBrowser()) browser->GetHost()->CloseBrowser(false);
+  }
+  void OnWindowDestroyed(CefRefPtr<CefWindow>) override { view_ = nullptr; }
+  bool IsFrameless(CefRefPtr<CefWindow>) override { return true; }
+  bool CanResize(CefRefPtr<CefWindow>) override { return false; }
+  bool CanMinimize(CefRefPtr<CefWindow>) override { return false; }
+  bool CanMaximize(CefRefPtr<CefWindow>) override { return false; }
+  cef_runtime_style_t GetWindowRuntimeStyle() override { return CEF_RUNTIME_STYLE_CHROME; }
+  bool CanClose(CefRefPtr<CefWindow>) override {
+    auto browser = view_ ? view_->GetBrowser() : nullptr;
+    return !browser || browser->GetHost()->TryCloseBrowser();
+  }
+ private:
+  CefRefPtr<CefBrowserView> view_;
+  bool shown_ = false;
+  IMPLEMENT_REFCOUNTING(ExtensionPopupFrame);
 };
 
 class BrowserApp final : public CefApp, public CefBrowserProcessHandler {
@@ -1063,6 +1149,14 @@ extern "C" const char* DerivativeContextMenuSnapshot() {
   result->SetList("items", items); auto value = CefValue::Create(); value->SetDictionary(result);
   json = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString(); return json.c_str();
 }
+extern "C" bool DerivativeTestExtensionPopupEval(const char* script) {
+  auto found = internalPages.find("extension-popup");
+  if (found == internalPages.end() || !script) return false;
+  if (!*script) return true;
+  found->second->GetMainFrame()->ExecuteJavaScript(script, found->second->GetMainFrame()->GetURL(), 0);
+  return true;
+}
+extern "C" const char* DerivativeTestExtensionPopupTitle() { return extensionPopupTitle.c_str(); }
 extern "C" bool DerivativeTestContextCommand(int command) {
   if (!getenv("DERIVATIVE_NATIVE_TEST_DIRECTORY")) return false;
   const auto found = pages.find(lastMenuTarget.opener);
@@ -1113,22 +1207,33 @@ extern "C" bool DerivativeOpenInternalPage(const char* space, const char* name, 
   CefBrowserSettings settings;
   return CefBrowserHost::CreateBrowser(info, new InternalPageClient(key, name ? name : ""), url, settings, nullptr, context);
 }
-extern "C" bool DerivativeShowExtensionPopup(const char* space, const char* url, void* view) {
+extern "C" bool DerivativeShowExtensionPopup(const char* space, const char* url, double x, double y) {
   CEF_REQUIRE_UI_THREAD();
-  if (quitting || !space || !url || !view) return false;
+  if (quitting || !space || !url) return false;
   auto context = Context(space); if (!context) return false;
   CefURLParts parts;
   if (!CefParseURL(url, parts) || CefString(&parts.scheme) != "chrome-extension") return false;
   DerivativeCloseExtensionPopup();
-  NSView* parent = (__bridge NSView*)view;
-  CefWindowInfo info;
-  info.SetAsChild(CAST_NSVIEW_TO_CEF_WINDOW_HANDLE(parent), CefRect(0, 0, parent.bounds.size.width, parent.bounds.size.height));
-  info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+  // Tell the popup which tab it is for: Chromium's tab list doesn't include Derivative's tabs.
+  auto extra = CefDictionaryValue::Create();
+  extra->SetBool("derivativePopup", true);
+  if (auto found = pages.find(selected); found != pages.end() && found->second.browser && found->second.space == space && IsWebsite(found->second.url)) {
+    auto tab = CefDictionaryValue::Create();
+    tab->SetInt("id", found->second.browser->GetIdentifier());
+    tab->SetString("url", found->second.url); tab->SetString("title", found->second.title);
+    extra->SetDictionary("derivativeTab", tab);
+  }
+  extensionPopupOrigin = CefPoint((int)x, (int)(NSScreen.screens.firstObject.frame.size.height - y));
+  extensionPopupSize = CefSize(320, 200);
   CefBrowserSettings settings;
-  return CefBrowserHost::CreateBrowser(info, new ExtensionPopupClient(), url, settings, nullptr, context);
+  auto view = CefBrowserView::CreateBrowserView(new ExtensionPopupClient(selected), url, settings, extra, context, new ExtensionPopupView());
+  if (!view) return false;
+  extensionPopupWindow = CefWindow::CreateTopLevelWindow(new ExtensionPopupFrame(view));
+  return extensionPopupWindow != nullptr;
 }
 extern "C" void DerivativeCloseExtensionPopup() {
   if (auto found = internalPages.find("extension-popup"); found != internalPages.end()) found->second->GetHost()->CloseBrowser(true);
+  else if (extensionPopupWindow) { auto window = extensionPopupWindow; extensionPopupWindow = nullptr; window->Close(); }
 }
 extern "C" bool DerivativeImportPasswords(const char* space, const char* name, const char* path, const char* token) {
   const std::string profile(space);

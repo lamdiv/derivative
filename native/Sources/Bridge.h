@@ -37,6 +37,8 @@ void DerivativeCancelQuit(void);
 void DerivativeContextAction(const char* opener, const char* value, const char* kind);
 const char* DerivativeContextMenuSnapshot(void);
 bool DerivativeTestContextCommand(int command);
+bool DerivativeTestExtensionPopupEval(const char* script);
+const char* DerivativeTestExtensionPopupTitle(void);
 bool DerivativeHasDevTools(void);
 bool DerivativeOpenPasswords(const char* space, const char* name);
 bool DerivativeOpenInternalPage(const char* space, const char* name, const char* url);
@@ -69,9 +71,9 @@ void DerivativeProbeAudio(void);
 void DerivativeSetTabMuted(const char* id, bool muted);
 void DerivativeTabAudio(const char* id, bool audible, bool muted);
 // Extension popups render in a native popover; links they open become tabs in the Space.
-bool DerivativeShowExtensionPopup(const char* space, const char* url, void* view);
+bool DerivativeShowExtensionPopup(const char* space, const char* url, double x, double y);
 void DerivativeCloseExtensionPopup(void);
-void DerivativeExtensionPopupResized(int width, int height);
+void DerivativeExtensionPopupClosed(void);
 void DerivativeExtensionOpenLink(const char* url);
 // The icon a loaded page declares, fetched by Chromium itself (it gets past bot checks
 // that block our plain favicon requests). PNG bytes, keyed by the page's URL.
