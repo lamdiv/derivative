@@ -46,6 +46,10 @@ int DerivativePasswordWindowCount(void);
 bool DerivativeImportPasswords(const char* space, const char* name, const char* path, const char* token);
 bool DerivativeContinuePasswordImport(const char* space, const char* selected, const char* token);
 void DerivativePasswordImportResult(const char* token, const char* json);
+bool DerivativePasswordNeverSave(const char* space, const char* origin);
+void DerivativePasswordOffer(const char* token, const char* space, const char* origin, const char* username, bool update);
+void DerivativePasswordSaved(const char* token, bool saved);
+void DerivativePasswordAnswer(const char* token, int choice);
 void DerivativeCloseDevTools(void);
 void DerivativeShowDevTools(void);
 // mode: 0 foreground tab, 1 background tab (⌘-click), 2 peek (⇧-click).

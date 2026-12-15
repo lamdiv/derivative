@@ -91,6 +91,7 @@ import QuartzCore
     let splitDivider = SplitDivider()
     let sidebarResizeHandle = SidebarResizeHandle()
     var zoomIndicator: ZoomIndicatorHost!
+    var passwordPrompt: PasswordPromptHost!
     var linkStatus: LinkStatusHost!
     var linkStatusWork: DispatchWorkItem?
     var peekPrewarm: BrowserTab?
@@ -116,6 +117,7 @@ import QuartzCore
         let directory = URL(fileURLWithPath: ProcessInfo.processInfo.environment["DERIVATIVE_NATIVE_USER_DATA"] ?? NSHomeDirectory()+"/Library/Application Support/Derivative Native Prototype")
         store = BrowserStore(directory: directory)
         FaviconLoader.shared.directory = directory.appendingPathComponent("Favicons", isDirectory: true)
+        PasswordNeverList.directory = directory
         model = BrowserModel(store: store)
         window = BrowserWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 840), styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         sidebarContent = NSHostingView(rootView: SidebarView(model: model))
@@ -140,6 +142,9 @@ import QuartzCore
         zoomIndicator = ZoomIndicatorHost(rootView: ZoomIndicatorView(model: model))
         zoomIndicator.safeAreaRegions = []; zoomIndicator.sizingOptions = []
         root.addSubview(zoomIndicator)
+        passwordPrompt = PasswordPromptHost(rootView: PasswordPromptView(model: model))
+        passwordPrompt.safeAreaRegions = []; passwordPrompt.sizingOptions = []
+        root.addSubview(passwordPrompt)
         linkStatus = LinkStatusHost(rootView: LinkStatusView(model: model))
         linkStatus.safeAreaRegions = []; linkStatus.sizingOptions = []; linkStatus.isHidden = true
         root.addSubview(linkStatus)
@@ -270,6 +275,7 @@ import QuartzCore
             root.addSubview(sidebarResizeHandle, positioned: .above, relativeTo: sidebar)
         }
         zoomIndicator.frame = NSRect(x: pageHost.frame.midX-64, y: pageHost.frame.minY+16, width: 128, height: 44)
+        passwordPrompt.frame = NSRect(x: pageHost.frame.maxX-340, y: pageHost.frame.minY, width: 340, height: pageHost.frame.height)
         scrim.frame = bounds
         layoutSearchPanel()
         if let panel = auxiliaryPanel {

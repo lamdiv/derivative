@@ -9,6 +9,7 @@
 #include <cmath>
 #include <vector>
 #include <set>
+#include <deque>
 #include <limits.h>
 #include <stdlib.h>
 #include "Bridge.h"
@@ -56,6 +57,18 @@ class PasswordManagerClient;
 std::map<std::string, PasswordManagerClient*> passwordManagerClients;
 struct PasswordImportJob { std::string token, path; std::vector<int> replace; bool continuation = false; };
 std::map<std::string, PasswordImportJob> passwordImportJobs;
+// Saving passwords from sign-ins. Embedded (Alloy) tabs have no Chrome "Save
+// password?" bubble, so the helper reports sign-ins (Helper.cc), Derivative
+// asks, and the Space's hidden password manager page stores them with
+// chrome.passwordsPrivate. Native UI only ever gets the site and username.
+struct LoginCandidate { std::string origin, username, password; bool autofilled = false; double time = 0; };
+std::map<std::string, LoginCandidate> loginCandidates;                     // By tab, waiting for the page to move on.
+std::map<std::string, std::pair<std::string, double>> loginUsernames;      // By tab: username from a two-step sign-in's first page.
+struct CredentialJob { std::string token, kind, origin, username, password; int id = -1; };
+std::map<std::string, std::deque<CredentialJob>> credentialJobs;           // By Space.
+struct PasswordOffer { std::string space, origin, username, password; int id = -1; };
+std::map<std::string, PasswordOffer> passwordOffers;                       // By token, while the prompt is open.
+int passwordTokens = 0;
 double splitRatio = 0.5;
 std::map<std::string, CefRefPtr<CefDownloadItemCallback>> downloads;
 std::set<std::string> readyDownloads, cancelDownloads;
@@ -164,6 +177,8 @@ class PageFaviconCallback final : public CefDownloadImageCallback {
   IMPLEMENT_REFCOUNTING(PageFaviconCallback);
 };
 
+void OfferPassword(const std::string& page, const std::string& space, LoginCandidate login);
+void CredentialChecked(const std::string& space, const CredentialJob& job, const std::string& status, int id);
 class BrowserClient final : public CefClient, public WebContextMenus, public CefLifeSpanHandler,
     public CefDisplayHandler, public CefLoadHandler, public CefKeyboardHandler,
     public CefRequestHandler, public CefDownloadHandler, public CefJSDialogHandler, public CefFocusHandler, public CefPermissionHandler,
@@ -383,7 +398,7 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     if (getenv("DERIVATIVE_NATIVE_TRACE")) fprintf(stderr, "Destroyed native tab %s\n", id_.c_str());
-    observer_ = nullptr;
+    observer_ = nullptr; loginCandidates.erase(id_); loginUsernames.erase(id_);
     auto found = pages.find(id_);
     const bool preserve = found != pages.end() && found->second.preserve;
     const bool slept = found != pages.end() && found->second.sleeping;
@@ -466,7 +481,44 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   void OnAddressChange(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, const CefString& url) override {
     if (!frame->IsMain()) return;
     auto found = pages.find(id_); if (found == pages.end()) return;
+    const std::string before = found->second.url;
     found->second.url = url.ToString(); Publish(id_);
+    // A sign-in that moves on to another page counts as successful: offer to save it.
+    auto login = loginCandidates.find(id_);
+    if (login == loginCandidates.end()) return;
+    auto path = [](const std::string& address) { CefURLParts parts; return CefParseURL(address, parts) ? CefString(&parts.origin).ToString() + CefString(&parts.path).ToString() : address; };
+    if (path(before) == path(found->second.url)) return;
+    auto candidate = login->second; loginCandidates.erase(login);
+    if (CFAbsoluteTimeGetCurrent() - candidate.time < 60) OfferPassword(id_, found->second.space, candidate);
+  }
+  // Sign-in reports from Helper.cc (kLoginCapture). The origin is checked
+  // against the frame that sent it, so a frame can only report its own site.
+  bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId, CefRefPtr<CefProcessMessage> message) override {
+    if (message->GetName() != "derivative-login" || !frame) return false;
+    Login(frame, message->GetArgumentList()->GetString(0));
+    return true;
+  }
+  void Login(CefRefPtr<CefFrame> frame, const CefString& json) {
+    auto payload = CefParseJSON(json, JSON_PARSER_RFC);
+    auto login = payload && payload->GetType() == VTYPE_DICTIONARY ? payload->GetDictionary() : nullptr;
+    auto found = pages.find(id_);
+    if (!login || found == pages.end() || found->second.space == "private") return;
+    const std::string origin = login->GetString("origin").ToString(), username = login->GetString("username").ToString();
+    CefURLParts parts, sender;
+    if (!CefParseURL(origin, parts) || (CefString(&parts.scheme) != "https" && CefString(&parts.scheme) != "http") || username.size() > 256) return;
+    auto trimmed = [](std::string text) { while (!text.empty() && text.back() == '/') text.pop_back(); return text; };
+    if (!CefParseURL(frame->GetURL(), sender) || trimmed(CefString(&sender.origin).ToString()) != trimmed(origin)) return;
+    const double now = CFAbsoluteTimeGetCurrent();
+    if (login->GetString("kind") == "username") { if (!username.empty()) loginUsernames[id_] = {origin + "\n" + username, now}; return; }
+    LoginCandidate candidate{origin, username, login->GetString("password").ToString(), login->GetBool("autofilled"), now};
+    if (candidate.password.empty() || candidate.password.size() > 512) return;
+    if (candidate.username.empty()) {
+      // Two-step sign-in: the username was on the previous page of the same site.
+      auto remembered = loginUsernames.find(id_);
+      if (remembered != loginUsernames.end() && now - remembered->second.second < 600 && remembered->second.first.rfind(origin + "\n", 0) == 0)
+        candidate.username = remembered->second.first.substr(origin.size() + 1);
+    }
+    loginCandidates[id_] = candidate;
   }
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override {
     auto found = pages.find(id_); if (found == pages.end()) return;
@@ -603,7 +655,40 @@ class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
     FinishIfClosed();
   }
   void OnLoadEnd(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int) override {
-    if (frame->IsMain()) { ready_ = true; StartImport(); }
+    if (frame->IsMain()) { ready_ = true; StartImport(); StartCredential(); }
+  }
+  // One saved-password lookup or save at a time, in this trusted page (see OfferPassword).
+  void StartCredential() {
+    auto queue = credentialJobs.find(profile_);
+    if (!ready_ || running_ || credentialMessage_ || !browser_ || queue == credentialJobs.end() || queue->second.empty()) return;
+    const auto& job = queue->second.front();
+    auto json = [](const std::string& text) { auto value = CefValue::Create(); value->SetString(text); return CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString(); };
+    std::string expression;
+    if (job.kind == "check") {
+      expression = "(async()=>{try{const origin=" + json(job.origin) + ",user=" + json(job.username) + ";"
+        "const at=u=>{try{return new URL(u).origin===origin}catch{return false}};"
+        "const same=e=>[...(e.affiliatedDomains||[]).flatMap(d=>[d.url,d.signonRealm]),e.urls&&e.urls.link,e.urls&&e.urls.signonRealm].some(u=>u&&at(u));"
+        "const never=(await chrome.passwordsPrivate.getPasswordExceptionList()).some(same);"
+        "const found=(await chrome.passwordsPrivate.getSavedPasswordList()).filter(same).find(e=>e.username===user);"
+        "return {status:never?'never':found?'exists':'new',id:found?found.id:-1}}catch(e){return {status:'error',id:-1}}})()";
+    } else {
+      expression = "(async()=>{try{const id=" + std::to_string(job.id) + ";"
+        "const p=chrome.passwordsPrivate;"
+        "if(id>=0&&p.changeCredential){const c=(await p.getSavedPasswordList()).find(e=>e.id===id);if(!c)throw new Error('missing');c.password=" + json(job.password) + ";await p.changeCredential(c);}"
+        "else{if(id>=0)p.removeCredential(id,'DEVICE');await p.addPassword({url:" + json(job.origin) + ",username:" + json(job.username) + ",password:" + json(job.password) + ",note:'',useAccountStore:false});}"
+        "return {status:'saved',id}}catch(e){return {status:'error',id:-1}}})()";
+    }
+    auto params = CefDictionaryValue::Create(); params->SetString("expression", expression);
+    params->SetBool("awaitPromise", true); params->SetBool("returnByValue", true);
+    credentialMessage_ = browser_->GetHost()->ExecuteDevToolsMethod(0, "Runtime.evaluate", params);
+    if (!credentialMessage_) FinishCredential("error", -1);
+  }
+  void FinishCredential(const std::string& status, int id) {
+    credentialMessage_ = 0;
+    auto queue = credentialJobs.find(profile_); if (queue == credentialJobs.end() || queue->second.empty()) return;
+    auto job = queue->second.front(); queue->second.pop_front();
+    CredentialChecked(profile_, job, status, id);
+    StartCredential();
   }
   void OnLoadError(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, ErrorCode code, const CefString&, const CefString&) override {
     if (frame->IsMain() && code != ERR_ABORTED) FinishImport(nullptr);
@@ -636,6 +721,15 @@ class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
     if (!message_) FinishImport(nullptr);
   }
   void OnDevToolsMethodResult(CefRefPtr<CefBrowser>, int message_id, bool success, const void* bytes, size_t size) override {
+    if (credentialMessage_ && message_id == credentialMessage_) {
+      auto parsed = success ? CefParseJSON(CefString(static_cast<const char*>(bytes), size), JSON_PARSER_RFC) : nullptr;
+      auto object = parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary() : nullptr;
+      auto result = object ? object->GetDictionary("result") : nullptr;
+      auto value = result ? result->GetDictionary("value") : nullptr;
+      const int id = value && value->GetType("id") == VTYPE_INT ? value->GetInt("id") : value && value->GetType("id") == VTYPE_DOUBLE ? (int)value->GetDouble("id") : -1;
+      FinishCredential(value ? value->GetString("status").ToString() : "error", id);
+      return;
+    }
     if (!running_ || message_id != message_) return;
     auto parsed = success ? CefParseJSON(CefString(static_cast<const char*>(bytes), size), JSON_PARSER_RFC) : nullptr;
     auto object = parsed && parsed->GetType() == VTYPE_DICTIONARY ? parsed->GetDictionary() : nullptr;
@@ -674,10 +768,11 @@ class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
     const auto token = job->second.token; passwordImportJobs.erase(job);
     const auto json = CefWriteJSON(value, JSON_WRITER_DEFAULT).ToString();
     DerivativePasswordImportResult(token.c_str(), json.c_str());
+    StartCredential();
   }
   const std::string profile_, name_;
   bool ready_ = false, running_ = false, hidden_ = true;
-  int message_ = 0;
+  int message_ = 0, credentialMessage_ = 0;
   std::set<int> conflicts_;
   CefRefPtr<CefBrowser> browser_;
   CefRefPtr<CefRegistration> observer_;
@@ -1188,6 +1283,44 @@ bool OpenPasswords(const char* space, const char* name, bool hidden) {
   return true;
 }
 extern "C" bool DerivativeOpenPasswords(const char* space, const char* name) { return OpenPasswords(space, name, false); }
+
+namespace {
+void QueueCredential(const std::string& space, CredentialJob job) {
+  credentialJobs[space].push_back(std::move(job));
+  if (auto client = passwordManagerClients.find(space); client != passwordManagerClients.end()) client->second->StartCredential();
+  else OpenPasswords(space.c_str(), "", true);
+}
+// After a sign-in: look the site and username up first, so a known login isn't offered again.
+void OfferPassword(const std::string&, const std::string& space, LoginCandidate login) {
+  if (login.username.empty() && login.password.empty()) return;
+  if (DerivativePasswordNeverSave(space.c_str(), login.origin.c_str())) return;
+  const std::string token = "pw" + std::to_string(++passwordTokens);
+  passwordOffers[token] = {space, login.origin, login.username, login.password, -1};
+  // An unchanged, browser-filled password is already saved.
+  if (login.autofilled) { passwordOffers.erase(token); return; }
+  QueueCredential(space, {token, "check", login.origin, login.username, "", -1});
+}
+void CredentialChecked(const std::string& space, const CredentialJob& job, const std::string& status, int id) {
+  auto offer = passwordOffers.find(job.token);
+  if (offer == passwordOffers.end()) return;
+  if (job.kind == "check") {
+    if (status != "new" && status != "exists") { passwordOffers.erase(offer); return; }
+    offer->second.id = id;
+    DerivativePasswordOffer(job.token.c_str(), space.c_str(), offer->second.origin.c_str(), offer->second.username.c_str(), status == "exists");
+  } else {
+    DerivativePasswordSaved(job.token.c_str(), status == "saved");
+    passwordOffers.erase(offer);
+  }
+}
+}  // namespace
+// The prompt's answer: 1 saves (or updates), anything else forgets the password.
+extern "C" void DerivativePasswordAnswer(const char* token, int choice) {
+  auto offer = passwordOffers.find(token ? token : "");
+  if (offer == passwordOffers.end()) return;
+  if (choice != 1) { passwordOffers.erase(offer); return; }
+  const auto& o = offer->second;
+  QueueCredential(o.space, {offer->first, "save", o.origin, o.username, o.password, o.id});
+}
 extern "C" bool DerivativeOpenInternalPage(const char* space, const char* name, const char* url) {
   CEF_REQUIRE_UI_THREAD();
   if (quitting || !space || !url) return false;

@@ -86,6 +86,7 @@ struct BrowserDownload: Identifiable {
     @Published var newSpaceColor = "blush"
     /// The Space whose theme picker is open in the sidebar.
     @Published var themePickerSpace: String?
+    @Published var passwordOffer: PasswordOffer?
     @Published var recentIDs: [String] = []
     @Published var recentIndex = 0
     @Published var sleepingIDs: Set<String> = []
