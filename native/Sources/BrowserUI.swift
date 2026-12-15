@@ -460,6 +460,10 @@ import QuartzCore
     }
     @objc func pinActiveTab() { if let id = store.state.activeTabId { model.pin(id) } }
     @objc func reload() { DerivativeReload() }
+    /// Paste without formatting: web pages take Chromium's pasteAndMatchStyle:, text fields AppKit's pasteAsPlainText:.
+    @objc func pasteMatchingStyle() {
+        if !NSApp.sendAction(Selector(("pasteAndMatchStyle:")), to: nil, from: self) { NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: self) }
+    }
     @objc func back() { DerivativeBack() }
     @objc func forward() { DerivativeForward() }
     func showSearch(edit: Bool, initialQuery: String? = nil) {
@@ -592,6 +596,13 @@ import QuartzCore
         section("File", [("New Tab", #selector(newSearch), "t"), ("Open Location", #selector(editSearch), "l"), ("Close Tab", #selector(closeActiveTab), "w")])
         let edit = NSMenuItem(); edit.submenu = NSMenu(title: "Edit")
         for (label, action, key) in [("Undo", "undo:", "z"), ("Cut", "cut:", "x"), ("Copy", "copy:", "c"), ("Paste", "paste:", "v"), ("Select All", "selectAll:", "a")] { edit.submenu?.addItem(withTitle: label, action: Selector(action), keyEquivalent: key) }
+        // ⇧⌘Z redo; ⇧⌘V pastes without formatting (Chrome's Paste and Match Style; ⌥⇧⌘V also works).
+        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z"); redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.submenu?.insertItem(redo, at: 1)
+        let plain = NSMenuItem(title: "Paste and Match Style", action: #selector(pasteMatchingStyle), keyEquivalent: "v"); plain.keyEquivalentModifierMask = [.command, .shift]; plain.target = self
+        let plainAlternate = NSMenuItem(title: "Paste and Match Style", action: #selector(pasteMatchingStyle), keyEquivalent: "v"); plainAlternate.keyEquivalentModifierMask = [.command, .shift, .option]; plainAlternate.target = self
+        plainAlternate.isAlternate = true; plainAlternate.isHidden = true; plainAlternate.allowsKeyEquivalentWhenHidden = true
+        if let paste = edit.submenu?.items.firstIndex(where: { $0.title == "Paste" }) { edit.submenu?.insertItem(plain, at: paste + 1); edit.submenu?.insertItem(plainAlternate, at: paste + 2) }
         menu.addItem(edit)
         section("View", [("Toggle Sidebar", #selector(toggleSidebar), "s"), ("Pin Tab", #selector(pinActiveTab), "d"), ("Reload", #selector(reload), "r"), ("Zoom In", #selector(zoomInPage), "="), ("Zoom Out", #selector(zoomOutPage), "-"), ("Actual Size", #selector(resetPageZoom), "0"), ("Back", #selector(back), "["), ("Forward", #selector(forward), "]")])
         section("Extensions", [("Get Extensions…", #selector(getExtensions), ""), ("Manage Extensions…", #selector(manageExtensions), "")])
@@ -656,8 +667,8 @@ import QuartzCore
         controller.store.open(String(cString: url), spaceId: tab.spaceId); controller.showActive()
     }
 }
-@_cdecl("DerivativeExtensionPopupResized") @MainActor func extensionPopupResized(_ width: Int32, _ height: Int32) {
-    currentController?.model.extensionPopupSize = CGSize(width: min(max(CGFloat(width), 40), 800), height: min(max(CGFloat(height), 40), 600))
+@_cdecl("DerivativeExtensionPopupClosed") @MainActor func extensionPopupClosed() {
+    if let model = currentController?.model, model.extensionPopupAnchor == "window" { model.extensionPopupID = nil }
 }
 @_cdecl("DerivativeExtensionOpenLink") @MainActor func extensionOpenLink(_ url: UnsafePointer<CChar>) {
     guard let controller = currentController else { return }

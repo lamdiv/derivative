@@ -105,46 +105,19 @@ struct ExtensionIcon: View {
     }
 }
 
-/// Hosts the extension's popup page; Chromium sizes it to its content.
+/// For extensions without a panel of their own (or turned off). Panels open in their own window (Browser.mm).
 struct ExtensionPopupView: View {
     @ObservedObject var model: BrowserModel
     var body: some View {
         if let item = model.extensions.first(where: { $0.id == model.extensionPopupID }) {
-            if item.popupURL != nil && item.enabled {
-                ExtensionPopupHost(model: model, item: item)
-                    .frame(width: model.extensionPopupSize.width, height: model.extensionPopupSize.height)
-            } else {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 8) { ExtensionIcon(item: item, size: 18); Text(item.name).font(.system(size: 13, weight: .semibold)) }
                     Text(item.enabled ? "This extension works on pages by itself and has no panel." : "This extension is turned off.")
                         .font(.system(size: 12)).foregroundStyle(.secondary)
                     Button("Manage Extensions…") { model.send("extension.close"); model.send("extensions.manage") }.font(.system(size: 12))
                 }.padding(14).frame(width: 240, alignment: .leading)
-            }
         }
     }
-}
-
-private struct ExtensionPopupHost: NSViewRepresentable {
-    let model: BrowserModel
-    let item: InstalledExtension
-    func makeNSView(context: Context) -> ExtensionPopupContainer {
-        let view = ExtensionPopupContainer(frame: NSRect(origin: .zero, size: model.extensionPopupSize))
-        let space = model.store.space.id
-        if let url = item.popupURL {
-            DispatchQueue.main.async {
-                let opened = space.withCString { id in url.withCString { DerivativeShowExtensionPopup(id, $0, Unmanaged.passUnretained(view).toOpaque()) } }
-                if !opened { model.error = "Couldn't open \(item.name). Please try again." }
-            }
-        }
-        return view
-    }
-    func updateNSView(_ view: ExtensionPopupContainer, context: Context) { view.needsLayout = true }
-    static func dismantleNSView(_ view: ExtensionPopupContainer, coordinator: ()) { DerivativeCloseExtensionPopup() }
-}
-
-final class ExtensionPopupContainer: NSView {
-    override func layout() { super.layout(); for child in subviews { child.frame = bounds } }
 }
 
 /// The Extensions section of the Site Controls panel: open, pin, or manage.

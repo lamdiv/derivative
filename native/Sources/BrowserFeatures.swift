@@ -193,6 +193,13 @@ import SwiftUI
         case "extension.open":
             guard let item = model.extensions.first(where: { $0.id == id }) else { return }
             model.siteControlsOpen = false
+            if item.enabled, let url = item.popupURL {
+                // The extension's own panel opens in its own small window, as in Chrome, just below the pointer.
+                let point = NSEvent.mouseLocation
+                let opened = store.state.activeSpaceId.withCString { space in url.withCString { DerivativeShowExtensionPopup(space, $0, point.x - 16, point.y - 18) } }
+                if opened { model.extensionPopupAnchor = "window"; model.extensionPopupID = id } else { model.error = "Couldn't open \(item.name). Please try again." }
+                return
+            }
             model.extensionPopupAnchor = model.pinnedExtensions.contains(item.id) && !sidebar.isHidden ? "pinned" : "address"
             if model.extensionPopupID != id { model.extensionPopupSize = CGSize(width: 320, height: 200) }
             model.extensionPopupID = id
