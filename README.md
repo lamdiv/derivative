@@ -98,7 +98,7 @@ Website permission prompts identify the requesting site. A granted permission ma
 
 ## Still taking shape
 
-Derivative is built around one main window. Chrome Web Store extensions are supported (extension panels can't yet see the current site). Sync is not implemented yet. In-app updates are available through **Derivative → Check for Updates…**, with automatic checking and installation preferences in Settings → General. Local password management and CSV import are available. Automatic save/update prompts across websites still need broader testing.
+Derivative is built around one main window. Chrome Web Store extensions are supported. Sync is not implemented yet. In-app updates are available through **Derivative → Check for Updates…**, with automatic checking and installation preferences in Settings → General. Local password management and CSV import are available. Automatic save/update prompts across websites still need broader testing.
 
 The engine plays **WebM/VP9/Opus and H.264/AAC**, including MP4 streaming. DRM services (Netflix, Disney+, Spotify) are not supported yet. Some sign-in and media services still need further testing. See [media compatibility](native/README.md#video-compatibility-and-engine-builds) for details.
 
