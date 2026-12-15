@@ -89,6 +89,19 @@ import QuartzCore
     var swipeTransition = 0
     var splitRatio = 0.5
     let splitDivider = SplitDivider()
+    /// A × at the top right of each split pane: closes that pane's tab.
+    lazy var splitCloseButtons: [NSButton] = (0..<2).map { index in
+        let button = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab") ?? NSImage(), target: self, action: #selector(closeSplitPane(_:)))
+        button.tag = index; button.isBordered = false; button.bezelStyle = .regularSquare
+        button.symbolConfiguration = .init(pointSize: 9, weight: .bold); button.contentTintColor = .secondaryLabelColor
+        button.wantsLayer = true; button.layer?.cornerRadius = 11; button.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.85).cgColor
+        button.toolTip = "Close tab"; button.setAccessibilityLabel("Close tab"); button.isHidden = true
+        return button
+    }
+    @objc func closeSplitPane(_ sender: NSButton) {
+        guard model.splitIDs.count == 2, model.splitIDs.indices.contains(sender.tag) else { return }
+        model.closeTab(model.splitIDs[sender.tag])
+    }
     let sidebarResizeHandle = SidebarResizeHandle()
     var zoomIndicator: ZoomIndicatorHost!
     var passwordPrompt: PasswordPromptHost!
@@ -289,7 +302,16 @@ import QuartzCore
         splitDivider.isHidden = model.splitIDs.count != 2
         if !splitDivider.isHidden {
             splitDivider.frame = NSRect(x: (pageHost.bounds.width-6)*splitRatio, y: 0, width: 6, height: pageHost.bounds.height)
-            if pageHost.subviews.last !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
+            let topPage = pageHost.subviews.last { view in !splitCloseButtons.contains { $0 === view } }
+            if topPage !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
+        }
+        let paneEdges = [splitDivider.frame.minX, pageHost.bounds.width]
+        for (index, button) in splitCloseButtons.enumerated() {
+            button.isHidden = splitDivider.isHidden
+            guard !button.isHidden else { continue }
+            button.frame = NSRect(x: paneEdges[index]-30, y: 8, width: 22, height: 22)
+            let order = pageHost.subviews
+            if button.superview !== pageHost || (order.firstIndex { $0 === button } ?? 0) < (order.firstIndex { $0 === splitDivider } ?? 0) { pageHost.addSubview(button, positioned: .above, relativeTo: nil) }
         }
         layoutPeek()
         layoutLinkStatus()

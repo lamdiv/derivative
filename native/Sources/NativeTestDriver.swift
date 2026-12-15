@@ -166,6 +166,7 @@ import Foundation
             case "welcomeStep": controller.model.welcomeStep = Int(command["step"] as? String ?? "0") ?? 0
             case "settingsSection": controller.model.settingsSection = command["section"] as? String ?? "General"
             case "dragTab": controller.model.dragging = id.isEmpty ? nil : "tab:"+id
+            case "splitCloseButton": if let index = command["index"] as? Int, controller.splitCloseButtons.indices.contains(index), !controller.splitCloseButtons[index].isHidden { controller.splitCloseButtons[index].performClick(nil) }
             case "splitDrop": controller.splitWithDropped(id, onLeft: command["left"] as? Bool ?? false)
             case "tabMute": controller.perform("tab.mute", ["id": id, "muted": String(command["muted"] as? Bool ?? true)])
             default:
@@ -201,7 +202,7 @@ import Foundation
                 "windowMiniaturized": controller.window.isMiniaturized,
                 "downloadsExpanded": controller.model.downloadsExpanded, "sidebarTransitioning": controller.sidebarTransitioning,
                 "sidebarPresentationX": controller.sidebar.layer?.presentation()?.frame.minX ?? controller.sidebar.frame.minX,
-                "splitIDs": controller.model.splitIDs, "overlay": controller.overlayKind,
+                "splitIDs": controller.model.splitIDs, "splitCloseButtons": controller.splitCloseButtons.filter { !$0.isHidden && $0.superview != nil }.count, "overlay": controller.overlayKind,
                 "sidebarMode": controller.model.effectiveSidebarMode, "dark": controller.model.dark, "swipeEdge": controller.model.swipeEdge ?? "", "swipeOffset": controller.model.swipeOffset,
                 "swipeAnimating": controller.model.swipeOutgoing != nil, "swipePreviewCaptured": controller.swipeCapture != nil,
                 "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
@@ -209,7 +210,7 @@ import Foundation
                 "searchResults": controller.searchModel?.presentation.results.map { ["id": $0.id, "kind": $0.kind, "url": $0.url] } ?? [],
                 "suggestions": nativeSuggestions(command["query"] as? String ?? "", store: controller.store).map { ["id": $0.id, "kind": $0.kind, "url": $0.url] },
                 "downloads": controller.model.downloads.map { ["id": $0.id, "path": $0.path, "name": $0.name, "status": $0.status] },
-                "pageFrames": controller.pageHost.subviews.filter { $0 !== controller.home && $0 !== controller.splitDivider && !$0.isHidden }.map { rect($0.frame) },
+                "pageFrames": controller.pageHost.subviews.filter { view in view !== controller.home && view !== controller.splitDivider && !controller.splitCloseButtons.contains { $0 === view } && !view.isHidden }.map { rect($0.frame) },
                 "state": state, "loadedPages": DerivativePageCount(), "sleepingIDs": Array(controller.model.sleepingIDs), "audibleIDs": Array(controller.model.audibleIDs), "mutedIDs": Array(controller.model.mutedIDs),
                 "peekOpen": controller.peekTab != nil, "blockedPopups": controller.model.blockedPopups, "peekCardAlpha": DerivativePeekView().map { Double(Unmanaged<NSView>.fromOpaque($0).takeUnretainedValue().alphaValue) } ?? -1, "peekPrewarmID": controller.peekPrewarm?.id ?? "", "peekPrewarmTitle": controller.peekPrewarm?.title ?? "", "peekID": controller.peekTab?.id ?? "", "peekURL": controller.model.peekURL, "peekTitle": controller.model.peekTitle,
                 "closedTabCount": controller.closedTabs.count, "splitDropAttached": controller.splitDrop.superview != nil, "hoverLink": controller.model.linkStatusText, "linkStatusVisible": !controller.linkStatus.isHidden, "sidebarPinned": controller.model.pinned, "linkStatusBounds": rect(controller.linkStatus.frame),

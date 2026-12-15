@@ -29,20 +29,21 @@ struct NativeSplitGroup: View {
             ForEach(model.splitIDs, id: \.self) { id in
                 if let tab = model.store.state.tabs.first(where: { $0.id == id }) {
                     Button { model.selectTab(id) } label: {
-                        HStack(spacing: 6) { SiteIcon(url: tab.url, title: tab.title); Text(tab.title).font(.system(size: 11)).lineLimit(1); Spacer(minLength: 0) }
-                            .padding(9).frame(maxWidth: .infinity).contentShape(Rectangle())
+                        HStack(spacing: 6) {
+                            SiteIcon(url: tab.url, title: tab.title); Text(tab.title).font(.system(size: 11)).lineLimit(1); Spacer(minLength: 0)
+                            if hoveredID == id {
+                                // Closes this tab, like the × on any other tab row. The other tab stays open on its own.
+                                Button { model.closeTab(id) } label: {
+                                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(.secondary)
+                                        .frame(width: 18, height: 18).background(model.wash, in: Circle()).contentShape(Circle())
+                                }.buttonStyle(.plain).help("Close tab").accessibilityLabel("Close \(tab.title)")
+                            }
+                        }
+                            .padding(.leading, 9).padding(.trailing, hoveredID == id ? 5 : 9).padding(.vertical, 9).frame(maxWidth: .infinity).contentShape(Rectangle())
                             .background(model.wash.opacity(model.store.state.activeTabId == id ? 1 : (hoveredID == id ? 0.65 : 0)), in: RoundedRectangle(cornerRadius: 8))
                     }.buttonStyle(SidebarImmediateButtonStyle()).accessibilityLabel("Focus split tab \(tab.title)")
                         .onHover { inside in if inside { hoveredID = id } else if hoveredID == id { hoveredID = nil } }
                 }
-            }
-            if hoveredID != nil || groupHovered {
-                // A visible way out of split view, like Arc's hover button.
-                Button { model.send("split.close") } label: {
-                    Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22).background(model.wash, in: Circle()).contentShape(Circle())
-                }.buttonStyle(.plain).padding(.trailing, 5).help("Separate split view")
-                    .accessibilityLabel("Separate split view").transition(.opacity)
             }
         }.sidebarItemGlass(model, radius: 10)
             .onHover { inside in withAnimation(.easeOut(duration: 0.12)) { groupHovered = inside } }
