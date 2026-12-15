@@ -67,6 +67,52 @@ const char kSizeShim[] = R"JS((() => {
   addEventListener('load', measure);
 })();)JS";
 
+// Runs before the page's own scripts in every website frame of a tab, and
+// reports sign-ins to Derivative (see OfferPassword in Browser.mm). It is a
+// function given the native "send", so nothing is left on the page's globals,
+// and it ignores events the page made up (isTrusted).
+const char kLoginCapture[] = R"JS((send) => {
+  let last = '';
+  const visible = input => input.isConnected && !input.disabled && input.type !== 'hidden' && (input.offsetWidth || input.offsetHeight || input.getClientRects().length);
+  const named = input => /user|email|login|account|phone|identifier/i.test([input.autocomplete, input.name, input.id, input.type].join(' '));
+  const grab = target => {
+    const root = (target && target.closest && target.closest('form')) || document;
+    const passwords = [...root.querySelectorAll('input[type=password]')].filter(input => input.value);
+    const fields = [...root.querySelectorAll('input')].filter(input => input.value && visible(input) && /^(text|email|tel|)$/.test(input.type));
+    if (!passwords.length) {
+      // First page of a two-step sign-in: remember who is signing in.
+      const user = fields.find(input => /username|email/.test(input.autocomplete)) || fields.find(named);
+      if (user) { const payload = JSON.stringify({ kind: 'username', origin: location.origin, username: user.value.trim() }); if (payload !== last) { last = payload; send(payload); } }
+      return;
+    }
+    const password = passwords.find(input => input.autocomplete === 'current-password') || passwords[0];
+    const before = fields.filter(input => input.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING);
+    const user = fields.find(input => /username|email/.test(input.autocomplete)) || before.filter(named).pop() || before.pop() || fields.find(named);
+    let autofilled = false; try { autofilled = password.matches(':autofill'); } catch { try { autofilled = password.matches(':-webkit-autofill'); } catch {} }
+    const payload = JSON.stringify({ kind: 'login', origin: location.origin, username: user ? user.value.trim() : '', password: password.value, autofilled,
+      signup: passwords.some(input => input.autocomplete === 'new-password') });
+    if (payload === last) return; last = payload; send(payload);
+  };
+  const safe = run => event => { if (!event.isTrusted) return; try { run(event); } catch {} };
+  addEventListener('submit', safe(event => grab(event.target)), true);
+  addEventListener('keydown', safe(event => { if (event.key === 'Enter' && event.target instanceof HTMLInputElement) grab(event.target); }), true);
+  addEventListener('pointerdown', safe(event => { const button = event.target.closest && event.target.closest('button,input[type=submit],input[type=button],[role=button],a'); if (button) grab(button); }), true);
+})JS";
+class LoginReport final : public CefV8Handler {
+ public:
+  explicit LoginReport(CefRefPtr<CefFrame> frame) : frame_(frame) {}
+  bool Execute(const CefString&, CefRefPtr<CefV8Value>, const CefV8ValueList& arguments, CefRefPtr<CefV8Value>&, CefString&) override {
+    if (arguments.size() != 1 || !arguments[0]->IsString() || arguments[0]->GetStringValue().length() > 4096 || !frame_->IsValid()) return true;
+    auto message = CefProcessMessage::Create("derivative-login");
+    message->GetArgumentList()->SetString(0, arguments[0]->GetStringValue());
+    frame_->SendProcessMessage(PID_BROWSER, message);
+    return true;
+  }
+ private:
+  CefRefPtr<CefFrame> frame_;
+  IMPLEMENT_REFCOUNTING(LoginReport);
+};
+
 class ReloadTab final : public CefV8Handler {
  public:
   explicit ReloadTab(CefRefPtr<CefBrowser> browser) : browser_(browser) {}
@@ -94,7 +140,14 @@ class HelperApp final : public CefApp, public CefRenderProcessHandler {
   void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) override { tabs_.erase(browser->GetIdentifier()); }
   void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefV8Context> context) override {
     auto found = tabs_.find(browser->GetIdentifier());
-    if (found == tabs_.end() || !frame->IsMain() || frame->GetURL().ToString().rfind("chrome-extension://", 0) != 0) return;
+    const std::string url = frame->GetURL().ToString();
+    if (found == tabs_.end() && (url.rfind("https://", 0) == 0 || url.rfind("http://", 0) == 0)) {
+      CefRefPtr<CefV8Value> capture; CefRefPtr<CefV8Exception> exception;
+      if (context->Eval(kLoginCapture, CefString(), 0, capture, exception) && capture && capture->IsFunction())
+        capture->ExecuteFunctionWithContext(context, nullptr, {CefV8Value::CreateFunction("send", new LoginReport(frame))});
+      return;
+    }
+    if (found == tabs_.end() || !frame->IsMain() || url.rfind("chrome-extension://", 0) != 0) return;
     auto global = context->GetGlobal();
     CefRefPtr<CefV8Value> result; CefRefPtr<CefV8Exception> exception;
     global->SetValue("__derivativePopupSize", CefV8Value::CreateFunction("size", new ReloadTab(browser)), V8_PROPERTY_ATTRIBUTE_NONE);
