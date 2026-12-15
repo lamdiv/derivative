@@ -296,14 +296,16 @@ import QuartzCore
         splitDivider.isHidden = model.splitIDs.count != 2
         if !splitDivider.isHidden {
             splitDivider.frame = NSRect(x: (pageHost.bounds.width-6)*splitRatio, y: 0, width: 6, height: pageHost.bounds.height)
-            if pageHost.subviews.last !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
+            let topPage = pageHost.subviews.last { view in !splitCloseButtons.contains { $0 === view } }
+            if topPage !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
         }
         let paneEdges = [splitDivider.frame.minX, pageHost.bounds.width]
         for (index, button) in splitCloseButtons.enumerated() {
             button.isHidden = splitDivider.isHidden
             guard !button.isHidden else { continue }
             button.frame = NSRect(x: paneEdges[index]-30, y: 8, width: 22, height: 22)
-            if button.superview !== pageHost || pageHost.subviews.last !== button { pageHost.addSubview(button, positioned: .above, relativeTo: nil) }
+            let order = pageHost.subviews
+            if button.superview !== pageHost || (order.firstIndex { $0 === button } ?? 0) < (order.firstIndex { $0 === splitDivider } ?? 0) { pageHost.addSubview(button, positioned: .above, relativeTo: nil) }
         }
         layoutPeek()
         layoutLinkStatus()
