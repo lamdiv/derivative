@@ -82,7 +82,14 @@ try{
   await command(driver,'split.close');await command(driver,'selectTab',{id:a.id});
   await command(driver,'splitDrop',{id:b.id,left:false});
   await waitFor(async()=>{const s=await snapshot();return s.splitIDs.join()===[a.id,b.id].join()&&s.state.activeTabId===b.id;},'drop on the right half did not split');
-  await command(driver,'split.close');}
+  await command(driver,'split.close');
+  // Each split pane has a × that closes that pane's tab; the other tab stays open on its own.
+  await command(driver,'selectTab',{id:a.id});await command(driver,'split.open',{id:a.id,withId:b.id});
+  await waitFor(async()=>(await snapshot()).splitCloseButtons===2,'split panes need their close buttons');
+  const [left,right]=(await snapshot()).splitIDs,closedURL=(await snapshot()).state.tabs.find(t=>t.id===right).url;
+  await command(driver,'splitCloseButton',{index:1});
+  await waitFor(async()=>{const s=await snapshot();return s.splitIDs.length===0&&s.splitCloseButtons===0&&!s.state.tabs.some(t=>t.id===right)&&s.state.tabs.some(t=>t.id===left);},'right pane × must close only that tab');
+  await command(driver,'reopen');await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===closedURL),'reopen the closed split tab');}
   // The split group stays where its tab is in the list instead of jumping to the top.
   {const tabs=(await snapshot()).state.tabs.filter(t=>!t.pinned&&!t.favoriteId);assert.ok(tabs.length>=3);
   const last=tabs[tabs.length-1],first=tabs[0];

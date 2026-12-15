@@ -162,6 +162,7 @@ import Foundation
             case "welcomeStep": controller.model.welcomeStep = Int(command["step"] as? String ?? "0") ?? 0
             case "settingsSection": controller.model.settingsSection = command["section"] as? String ?? "General"
             case "dragTab": controller.model.dragging = id.isEmpty ? nil : "tab:"+id
+            case "splitCloseButton": if let index = command["index"] as? Int, controller.splitCloseButtons.indices.contains(index), !controller.splitCloseButtons[index].isHidden { controller.splitCloseButtons[index].performClick(nil) }
             case "splitDrop": controller.splitWithDropped(id, onLeft: command["left"] as? Bool ?? false)
             case "tabMute": controller.perform("tab.mute", ["id": id, "muted": String(command["muted"] as? Bool ?? true)])
             default:
@@ -197,7 +198,7 @@ import Foundation
                 "windowMiniaturized": controller.window.isMiniaturized,
                 "downloadsExpanded": controller.model.downloadsExpanded, "sidebarTransitioning": controller.sidebarTransitioning,
                 "sidebarPresentationX": controller.sidebar.layer?.presentation()?.frame.minX ?? controller.sidebar.frame.minX,
-                "splitIDs": controller.model.splitIDs, "overlay": controller.overlayKind,
+                "splitIDs": controller.model.splitIDs, "splitCloseButtons": controller.splitCloseButtons.filter { !$0.isHidden && $0.superview != nil }.count, "overlay": controller.overlayKind,
                 "sidebarMode": controller.model.effectiveSidebarMode, "dark": controller.model.dark, "swipeEdge": controller.model.swipeEdge ?? "", "swipeOffset": controller.model.swipeOffset,
                 "swipeAnimating": controller.model.swipeOutgoing != nil, "swipePreviewCaptured": controller.swipeCapture != nil,
                 "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
