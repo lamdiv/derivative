@@ -9,17 +9,15 @@ private struct SidebarItemGlass: ViewModifier {
     var hovered: Bool
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: radius, style: .continuous) }
     private var opacity: Double {
-        model.dark ? (selected ? 0.10 : hovered ? 0.07 : 0.035) : (selected ? 0.85 : hovered ? 0.68 : 0.43)
+        model.dark ? (selected ? 0.14 : hovered ? 0.07 : 0.035) : (selected ? 0.92 : hovered ? 0.68 : 0.43)
     }
     func body(content: Content) -> some View {
         content.background {
             shape.fill(.white.opacity(opacity))
             if selected { shape.fill(model.accent.opacity(model.dark ? 0.09 : 0.10)) }
-        }.overlay {
-            shape.strokeBorder(.white.opacity(model.dark ? (selected ? 0.12 : 0.035) : 0.45), lineWidth: 0.5)
-                .allowsHitTesting(false)
         }
-        .shadow(color: .black.opacity(selected ? (model.dark ? 0.06 : 0.025) : 0), radius: 3, y: 1)
+        // Like Arc: no outline. The current tab reads as a brighter, slightly raised surface.
+        .shadow(color: .black.opacity(selected ? (model.dark ? 0.22 : 0.08) : 0), radius: selected ? 4 : 0, y: 1)
         .animation(.easeOut(duration: 0.10), value: hovered)
     }
 }

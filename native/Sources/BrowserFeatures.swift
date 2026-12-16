@@ -50,10 +50,11 @@ import SwiftUI
     @objc func zoomOutPage() { setPageZoom(PageZoom.next(Int(DerivativePageZoom()), direction: -1)) }
     @objc func resetPageZoom() { setPageZoom(100) }
     @objc func resizeSplit(_ gesture: NSPanGestureRecognizer) {
-        guard model.splitShown else { return }
+        guard model.paneIDs.count == 2 else { return }
         let point = gesture.location(in: pageHost)
         splitRatio = min(0.8, max(0.2, point.x / max(1, pageHost.bounds.width-6)))
-        if let first = model.splitIDs.first, let second = model.splitIDs.last { first.withCString { a in second.withCString { b in DerivativeSetSplit(a, b, splitRatio) } } }
+        let panes = model.paneIDs.map { $0.isEmpty ? "split-empty" : $0 }
+        if let first = panes.first, let second = panes.last { first.withCString { a in second.withCString { b in DerivativeSetSplit(a, b, splitRatio) } } }
         layout()
     }
     func layoutErrors() {
@@ -258,7 +259,18 @@ import SwiftUI
             guard let base = store.state.tabs.first(where: { $0.id == (values["withId"] ?? store.state.activeTabId) }), let other = store.state.tabs.first(where: { $0.id == id }), base.id != id, base.spaceId == other.spaceId else { return }
             if let folder = store.state.folders.firstIndex(where: { $0.id == base.folderId }) { store.state.folders[folder].collapsed = false }
             model.splitIDs = [base.id, other.id]; store.select(base.id); splitRatio = 0.5; showActive()
-        case "split.close": model.splitIDs = []; showActive()
+        case "split.close": model.splitIDs = []; model.splitPendingBase = nil; showActive()
+        case "split.fill": if model.splitPendingBase != nil { showSplitFill() }
+        case "split.empty": if store.state.tabs.contains(where: { $0.id == id }) { store.select(id); splitWithPrevious() }
+        case "tab.favorite":
+            guard let tab = store.state.tabs.first(where: { $0.id == id }), store.currentFavorites.count < 12 else { return }
+            store.saveFavorite(name: tab.title.isEmpty ? (URL(string: tab.url)?.host ?? tab.url) : tab.title, input: tab.url)
+        case "tab.closeOthers", "tab.closeBelow":
+            // Today tabs only (not pinned, favorites or the split's partner), like Arc.
+            let today = store.currentTabs.filter { !$0.pinned && $0.favoriteId == nil }
+            guard let index = today.firstIndex(where: { $0.id == id }) else { return }
+            let doomed = name == "tab.closeOthers" ? today.filter { $0.id != id } : Array(today[(index+1)...])
+            for tab in doomed { model.closeTab(tab.id) }
         case "split.ratio": splitRatio = min(0.8, max(0.2, Double(values["ratio"] ?? "") ?? 0.5)); showActive(preserveSearch: true)
         case "preferences":
             if let side = values["sidebarSide"], ["left", "right"].contains(side), store.state.preferences.sidebarSide != side {

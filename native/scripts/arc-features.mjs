@@ -103,11 +103,22 @@ try{
   await command(driver,'splitCloseButton',{index:1});
   await waitFor(async()=>{const s=await snapshot();return s.splitIDs.length===0&&s.splitCloseButtons===0&&!s.state.tabs.some(t=>t.id===right)&&s.state.tabs.some(t=>t.id===left);},'right pane × must close only that tab');
   await command(driver,'reopen');await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===closedURL),'reopen the closed split tab');
-  // ⌃⇧= (Arc's shortcut) splits the current tab with the one used before it. 262144 = control, 131072 = shift.
+  // ⌃⇧= (Arc's shortcut) opens an empty pane beside the tab with the search; picking a tab fills it. 262144 = control, 131072 = shift.
   const reopened=(await snapshot()).state.tabs.find(t=>t.url===closedURL);
-  await command(driver,'selectTab',{id:reopened.id});await command(driver,'selectTab',{id:left});
+  await command(driver,'selectTab',{id:left});
   await command(driver,'menuKey',{key:'=',modifiers:262144+131072});
-  await waitFor(async()=>{const s=await snapshot();return s.splitIDs.length===2&&s.splitIDs.includes(left)&&s.splitIDs.includes(reopened.id)&&s.splitCloseButtons===2;},'⌃⇧= did not split with the previous tab');
+  await waitFor(async()=>{const s=await snapshot();return s.searchOpen&&s.paneIDs.join()===left+','&&s.splitCloseButtons===2&&s.pageFrames.length===1;},'⌃⇧= did not open an empty pane with the search');
+  await command(driver,'dismissSearch');
+  await waitFor(async()=>{const s=await snapshot();return !s.searchOpen&&s.paneIDs.length===0&&s.splitCloseButtons===0;},'closing the search must remove the empty pane');
+  await command(driver,'menuKey',{key:'=',modifiers:262144+131072});
+  await waitFor(async()=>(await snapshot()).searchOpen,'⌃⇧= again');
+  await command(driver,'searchChoose',{id:reopened.id});
+  await waitFor(async()=>{const s=await snapshot();return !s.searchOpen&&s.splitIDs.join()===[left,reopened.id].join()&&s.splitCloseButtons===2&&s.pageFrames.length===2;},'picking a tab did not fill the empty pane');
+  await command(driver,'split.close');
+  // Right-click → Open in Split View does the same for that tab.
+  await command(driver,'split.empty',{id:reopened.id});
+  await waitFor(async()=>{const s=await snapshot();return s.searchOpen&&s.paneIDs.join()===reopened.id+',';},'Open in Split View did not open an empty pane');
+  await command(driver,'dismissSearch');
   await command(driver,'split.close');}
   // The split group stays where its tab is in the list instead of jumping to the top.
   {const tabs=(await snapshot()).state.tabs.filter(t=>!t.pinned&&!t.favoriteId);assert.ok(tabs.length>=3);

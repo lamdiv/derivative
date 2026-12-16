@@ -76,6 +76,7 @@ import Foundation
                 }
             case "search": controller.showSearch(edit: command["edit"] as? Bool ?? false)
             case "dismissSearch": controller.closeSearch()
+            case "searchChoose": controller.searchChose(id)
             case "submit": controller.navigate(command["input"] as? String ?? "", newTab: command["newTab"] as? Bool ?? true)
             case "toggleSidebar": controller.toggleSidebar()
             case "systemControlsReveal":
@@ -208,7 +209,7 @@ import Foundation
                 "windowMiniaturized": controller.window.isMiniaturized,
                 "downloadsExpanded": controller.model.downloadsExpanded, "sidebarTransitioning": controller.sidebarTransitioning,
                 "sidebarPresentationX": controller.sidebar.layer?.presentation()?.frame.minX ?? controller.sidebar.frame.minX,
-                "splitIDs": controller.model.splitIDs, "splitCloseButtons": controller.splitHeaders.filter { !$0.isHidden && $0.superview != nil }.count, "overlay": controller.overlayKind,
+                "splitIDs": controller.model.splitIDs, "paneIDs": controller.model.paneIDs, "splitCloseButtons": controller.splitHeaders.filter { !$0.isHidden && $0.superview != nil }.count, "overlay": controller.overlayKind,
                 "sidebarMode": controller.model.effectiveSidebarMode, "dark": controller.model.dark, "swipeEdge": controller.model.swipeEdge ?? "", "swipeOffset": controller.model.swipeOffset,
                 "swipeAnimating": controller.model.swipeOutgoing != nil, "swipePreviewCaptured": controller.swipeCapture != nil,
                 "reduceMotion": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,

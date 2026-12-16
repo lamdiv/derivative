@@ -74,6 +74,8 @@ import QuartzCore
     var auxiliaryPanel: NSView?
     var errorPanels: [String: NSView] = [:]
     var overlayKind = ""
+    /// The tab an open search will split beside (⌃⇧=), if any.
+    var searchFillsSplit: String?
     var closedTabs: [BrowserTab] = []
     var peekTab: BrowserTab?
     var peekScrim: PeekScrim?
@@ -297,7 +299,7 @@ import QuartzCore
             let height = min(overlayKind == "recent" ? Double(model.recentIDs.count)*54+60 : 620, bounds.height-80)
             panel.frame = overlayKind == "welcome" ? bounds : NSRect(x: (bounds.width-width)/2, y: max(40, (bounds.height-height)/2), width: width, height: height)
         }
-        splitDivider.isHidden = !model.splitShown
+        splitDivider.isHidden = model.paneIDs.count != 2
         if !splitDivider.isHidden {
             splitDivider.frame = NSRect(x: (pageHost.bounds.width-6)*splitRatio, y: 0, width: 6, height: pageHost.bounds.height)
             let topPage = pageHost.subviews.last { view in view !== splitOutline && !splitHeaders.contains { $0 === view } }
@@ -348,7 +350,7 @@ import QuartzCore
         if savedSplit != nil, store.state.splitRatio != splitRatio { store.state.splitRatio = splitRatio }
         if findBar != nil, findTabID != store.state.activeTabId { hideFind(focusPage: false) }
         findTabID = store.state.activeTabId
-        let pair = model.splitShown ? model.splitIDs : []
+        let pair = model.paneIDs.count == 2 ? model.paneIDs.map { $0.isEmpty ? "split-empty" : $0 } : []
         let first = pair.count == 2 ? pair[0] : ""
         let second = pair.count == 2 ? pair[1] : ""
         first.withCString { a in second.withCString { b in DerivativeSetSplit(a, b, splitRatio) } }
@@ -489,11 +491,18 @@ import QuartzCore
         hideWork?.cancel(); hideWork = nil
         guard store.active != nil || initialQuery != nil else { focusSearch(in: home, select: true); return }
         closeOverlay(focus: false); searchEditsCurrent = edit
-        let search = SearchModel(query: initialQuery ?? (edit ? model.address : "")); searchModel = search
+        let search = SearchModel(query: initialQuery ?? (edit ? model.address : "")); searchModel = search; searchFillsSplit = nil
         if store.active == nil { home.isHidden = true }
         search.bind(to: store)
         searchObservation = search.$presentation.dropFirst().sink { [weak self] _ in DispatchQueue.main.async { self?.layoutSearchPanel() } }
-        let panel = NSHostingView(rootView: SearchView(model: search, browser: model, submit: { [weak self] text in self?.navigate(text, newTab: !edit) }, dismiss: { [weak self] in self?.closeSearch() }, choose: { [weak self] in self?.selectTab($0) }))
+        let panel = NSHostingView(rootView: SearchView(model: search, browser: model, submit: { [weak self] text in
+            guard let self else { return }
+            // Filling an empty split pane: open the address as a tab there.
+            if let base = self.searchFillsSplit { let before = Set(self.store.state.tabs.map(\.id)); self.searchFillsSplit = nil; self.navigate(text, newTab: true)
+                if let opened = self.store.state.tabs.first(where: { !before.contains($0.id) }) { self.searchFillsSplit = base; self.fillSplit(with: opened.id) } else { self.cancelSplitFill() }
+                return }
+            self.navigate(text, newTab: !edit)
+        }, dismiss: { [weak self] in self?.closeSearch() }, choose: { [weak self] id in self?.searchChose(id) }))
         panel.safeAreaRegions = []; panel.sizingOptions = []
         searchPanel = panel; root.addSubview(scrim); root.addSubview(panel); layout(); animateIn(panel); focusSearch(in: panel, select: edit)
     }
@@ -525,7 +534,13 @@ import QuartzCore
         let frame = NSRect(x: searchArea.midX-searchWidth/2, y: top, width: searchWidth, height: height)
         if !NSEqualRects(panel.frame, frame) { panel.frame = frame }
     }
+    /// An open tab picked in the search: switch to it, or put it in the empty split pane.
+    func searchChose(_ id: String) {
+        if searchFillsSplit != nil { closeSearch(focus: false); fillSplit(with: id) } else { selectTab(id) }
+    }
     func closeSearch(focus: Bool = true) {
+        // Closing the search without picking anything leaves no empty pane behind.
+        if searchFillsSplit != nil { searchFillsSplit = nil; if model.splitPendingBase != nil { DispatchQueue.main.async { [weak self] in if self?.searchFillsSplit == nil { self?.cancelSplitFill() } } } }
         searchObservation = nil; searchPanel?.removeFromSuperview(); searchPanel = nil; searchModel = nil; scrim.removeFromSuperview()
         if store.active == nil { homeSearch.query = ""; homeSearch.selected = 0; home.isHidden = false }
         if focus { if store.active != nil { DerivativeFocusPage() } else { focusSearch(in: home, select: false) } }
