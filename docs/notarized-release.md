@@ -1,13 +1,10 @@
-# Derivative 1.0.1
+# Derivative 1.0.1 (2)
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **Saves your passwords.** After you sign in, Derivative offers to save the password (or update it if it changed, or never ask for that site). Next time, click the username box and it fills in. Works with two-step sign-ins like Google's.
-- **Extensions work properly.** Clicking an extension opens its panel the way Chrome does, and it can see the site you're on, so blockers like uBlock Origin Lite work.
-- **Paste without formatting.** ⇧⌘V pastes plain text; ⇧⌘Z redoes.
-- **Split view close buttons.** Each side of a split has its own ×, and the × in the sidebar now closes the tab you're pointing at.
+- **Split view stays put.** Switching to another tab no longer breaks your split. The split stays in the sidebar, and clicking either of its tabs brings it back.
 
 ## Install or update
 
