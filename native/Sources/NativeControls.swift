@@ -30,6 +30,14 @@ struct BrowserDownload: Identifiable {
     /// The split stays as a group while you visit other tabs (like Arc); it's on
     /// screen only while one of its two tabs is the current tab.
     var splitShown: Bool { splitIDs.count == 2 && splitIDs.contains(store.state.activeTabId ?? "") }
+    /// ⌃⇧= opens an empty pane beside this tab until you pick what goes in it.
+    @Published var splitPendingBase: String?
+    /// The two panes on screen: a split, or a tab plus the empty pane being filled.
+    var paneIDs: [String] {
+        if splitShown { return splitIDs }
+        if let base = splitPendingBase, base == store.state.activeTabId { return [base, ""] }
+        return []
+    }
     @Published var swipeOffset: CGFloat = 0
     @Published var swipeOutgoing: NSImage?
     @Published var swipeOutgoingOffset: CGFloat = 0
@@ -403,13 +411,29 @@ struct NativeTabRow: View {
         }
         .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "tab", id: tab.id))
         .contextMenu {
-            Button(tab.pinned ? "Unpin tab" : "Pin tab") { model.pin(tab.id) }
-            Button("Duplicate tab") { model.duplicate(tab.id) }
-            Button("Copy address") { model.send("copy", id: tab.url) }
-            Menu("Move to Space") { ForEach(model.store.state.spaces.filter { $0.id != tab.spaceId }) { space in Button(space.name) { model.send("tab.place", id: tab.id, ["spaceId": space.id, "pinned": "true"]) } } }
-            Menu("Move to folder") { ForEach(model.store.state.folders.filter { $0.spaceId == tab.spaceId }) { folder in Button(folder.name) { model.send("tab.place", id: tab.id, ["folderId": folder.id, "pinned": "true"]) } } }
-            if let active = model.store.active, active.id != tab.id { Button("Split with current tab") { model.send("split.open", id: tab.id) } }
-            Button("Close tab") { model.closeTab(tab.id) }
+            Button("Open in Split View") { model.send("split.empty", id: tab.id) }
+            if let active = model.store.active, active.id != tab.id { Button("Split with Current Tab") { model.send("split.open", id: tab.id) } }
+            Divider()
+            Button("Copy Address") { model.send("copy", id: tab.url) }
+            Button("Duplicate Tab") { model.duplicate(tab.id) }
+            Button("Reload") { model.send("tab.reload", id: tab.id) }
+            if model.audibleIDs.contains(tab.id) || model.mutedIDs.contains(tab.id) {
+                Button(model.mutedIDs.contains(tab.id) ? "Unmute Tab" : "Mute Tab") { model.send("tab.mute", id: tab.id, ["muted": model.mutedIDs.contains(tab.id) ? "false" : "true"]) }
+            }
+            Divider()
+            Button(tab.pinned ? "Unpin Tab" : "Pin Tab") { model.pin(tab.id) }
+            Button("Add to Favorites") { model.send("tab.favorite", id: tab.id) }.disabled(model.store.currentFavorites.count >= 12)
+            if model.store.state.spaces.count > 1 {
+                Menu("Move to Space") { ForEach(model.store.state.spaces.filter { $0.id != tab.spaceId }) { space in Button(space.name) { model.send("tab.place", id: tab.id, ["spaceId": space.id, "pinned": tab.pinned ? "true" : "false"]) } } }
+            }
+            let folders = model.store.state.folders.filter { $0.spaceId == tab.spaceId }
+            if !folders.isEmpty {
+                Menu("Move to Folder") { ForEach(folders) { folder in Button(folder.name) { model.send("tab.place", id: tab.id, ["folderId": folder.id, "pinned": "true"]) } } }
+            }
+            Divider()
+            Button("Close Tab") { model.closeTab(tab.id) }
+            Button("Close Other Tabs") { model.send("tab.closeOthers", id: tab.id) }
+            Button("Close Tabs Below") { model.send("tab.closeBelow", id: tab.id) }
         }
     }
 }
@@ -619,6 +643,12 @@ struct SearchView: View {
                             else { SiteIcon(url: result.url, title: result.title, size: 20, allowsNetwork: loadIcons && result.loadsIcon, networkDelay: 150_000_000).padding(4) }
                             VStack(alignment: .leading, spacing: 3) { Text(result.title).font(.system(size: 13, weight: .medium)); Text(result.detail).font(.system(size: 11)).foregroundStyle(.secondary) }.lineLimit(1)
                             Spacer()
+                            // Open tabs say so, like Arc: picking one switches to it instead of opening another.
+                            if result.kind == "tab" && result.id != browser.store.state.activeTabId {
+                                HStack(spacing: 4) { Text("Switch to Tab"); Image(systemName: "arrow.right") }
+                                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).fixedSize()
+                                    .opacity(index == min(max(0, model.selected), results.count-1) ? 1 : 0.55)
+                            }
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
                     if result.kind == "tab" { Button { browser.closeTab(result.id) } label: { Image(systemName: "xmark").font(.system(size: 11)).padding(10) }.accessibilityLabel("Close result \(result.title)") }

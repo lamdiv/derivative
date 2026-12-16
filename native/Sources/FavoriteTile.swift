@@ -17,7 +17,8 @@ struct FavoriteTile: View {
             .onDrag { hovered = false; return model.provider("favorite:"+favorite.id) }
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(active ? Color.white.opacity(model.dark ? 0.55 : 0.95) : opened ? model.accent.opacity(0.45) : Color.white.opacity(model.dark ? 0.06 : 0.6), lineWidth: active ? 2 : opened ? 1 : 0.5)
+                    // A hairline only, like Arc: open and current tiles read through their fill, not a colored outline.
+                    .strokeBorder(Color.white.opacity(model.dark ? (active ? 0.14 : 0.05) : (active ? 0.9 : 0.55)), lineWidth: 0.5)
                     .allowsHitTesting(false)
             }
             .scaleEffect(model.dragging == "favorite:"+favorite.id ? 0.96 : hovered ? 1.01 : 1)
@@ -33,9 +34,9 @@ struct FavoriteTile: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         // A solid base in the sidebar's own tint, lifted with white, so tiles
         // match the Space color instead of reading as neutral grey.
-        let lift = model.dark ? (active ? 0.26 : hovered ? 0.10 : 0.06) : (active ? 0.92 : hovered ? 0.72 : 0.50)
+        let lift = model.dark ? (active ? 0.22 : hovered || opened ? 0.11 : 0.05) : (active ? 0.95 : hovered || opened ? 0.70 : 0.48)
         return ZStack { shape.fill(model.sidebarSurface); shape.fill(Color.white.opacity(lift)) }
-            .shadow(color: .black.opacity(active ? (model.dark ? 0.35 : 0.10) : 0), radius: active ? 4 : 0, y: active ? 1 : 0)
+            .shadow(color: .black.opacity(active ? (model.dark ? 0.30 : 0.10) : 0), radius: active ? 5 : 0, y: active ? 1.5 : 0)
             .allowsHitTesting(false)
     }
     @ViewBuilder private var actions: some View {

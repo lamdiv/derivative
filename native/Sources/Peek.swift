@@ -4,29 +4,52 @@ import SwiftUI
 /// Little-Arc-style peek: a link from another app, or a ⇧-clicked link, opens
 /// in a floating card over the current page. Keep moves it into the Space as a
 /// normal tab; Close (or clicking outside, or Esc) discards it.
+/// The peek card's own header: back, forward, reload and the page's address,
+/// drawn as the card's rounded top.
 struct PeekBar: View {
     @ObservedObject var model: BrowserModel
-    let keep: () -> Void
-    let close: () -> Void
+    let id: String
     var body: some View {
-        HStack(spacing: 10) {
-            SiteIcon(url: model.peekURL, title: model.peekTitle, size: 16, allowsNetwork: true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(model.peekTitle.isEmpty ? "Loading…" : model.peekTitle).font(.system(size: 12, weight: .semibold)).lineLimit(1)
-                Text(SavedBrowserState.displayAddress(model.peekURL)).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
+        HStack(spacing: 2) {
+            ForEach([("arrow.left", 0, "Back"), ("arrow.right", 1, "Forward"), ("arrow.clockwise", 2, "Reload")], id: \.1) { icon, command, label in
+                Button { id.withCString { DerivativePageCommand($0, Int32(command)) } } label: {
+                    Image(systemName: icon).font(.system(size: 12, weight: .medium)).frame(width: 26, height: 26).contentShape(Rectangle())
+                }.help(label).accessibilityLabel(label)
             }
-            Spacer(minLength: 8)
-            Button(action: keep) {
-                Text("Open in \(model.store.space.name)").font(.system(size: 11, weight: .semibold)).padding(.horizontal, 10).padding(.vertical, 6)
-                    .background(model.accent.opacity(model.dark ? 0.30 : 0.18), in: Capsule())
-            }.help("Keep this page as a tab in this Space").accessibilityLabel("Keep peek as a tab")
-            Button(action: close) {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .semibold)).frame(width: 24, height: 24).background(model.wash, in: Circle())
-            }.help("Close (Esc)").accessibilityLabel("Close peek")
+            Spacer(minLength: 10)
+            HStack(spacing: 6) {
+                SiteIcon(url: model.peekURL, title: model.peekTitle, size: 14, allowsNetwork: true)
+                Text(SavedBrowserState.displayAddress(model.peekURL)).font(.system(size: 12)).lineLimit(1).truncationMode(.middle)
+            }
+            Spacer(minLength: 10)
+            Color.clear.frame(width: 82, height: 1)  // balances the buttons so the address stays centered
         }
-        .buttonStyle(.plain).padding(.horizontal, 12).frame(maxHeight: .infinity)
-        .foregroundStyle(model.ink).derivativeGlass(model, radius: 12, kind: .panel, elevated: true)
+        .buttonStyle(.plain).foregroundStyle(model.ink.opacity(0.8)).padding(.horizontal, 10)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(model.dark ? Color(white: 0.15) : Color(white: 0.97), in: UnevenRoundedRectangle(topLeadingRadius: 12, topTrailingRadius: 12))
         .preferredColorScheme(model.dark ? .dark : .light)
+    }
+}
+
+/// Round buttons beside the peek card: close, open as a tab, open in split view.
+struct PeekActions: View {
+    @ObservedObject var model: BrowserModel
+    let close: () -> Void
+    let keep: () -> Void
+    let split: () -> Void
+    var body: some View {
+        VStack(spacing: 10) {
+            button("xmark", "Close (Esc)", "Close peek", close)
+            button("arrow.up.left.and.arrow.down.right", "Open in \(model.store.space.name)", "Keep peek as a tab", keep)
+            button("rectangle.split.2x1", "Open in split view", "Open peek in split view", split)
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .preferredColorScheme(model.dark ? .dark : .light)
+    }
+    private func button(_ icon: String, _ help: String, _ label: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 36, height: 36).background(model.accent, in: Circle()).shadow(color: .black.opacity(0.25), radius: 4, y: 1)
+        }.buttonStyle(.plain).help(help).accessibilityLabel(label)
     }
 }
 
@@ -37,12 +60,15 @@ final class PeekScrim: NSView {
 }
 
 extension BrowserController {
-    /// The card's frame inside the page area; the bar sits just above it.
-    func peekFrame() -> NSRect {
+    /// The whole card (its header plus the page) inside the page area, leaving
+    /// room on the right for the round action buttons.
+    func peekCard() -> NSRect {
         let bounds = pageHost.bounds
-        let width = min(max(bounds.width * 0.82, min(560, bounds.width - 24)), 1100)
-        return NSRect(x: (bounds.width - width) / 2, y: 62, width: width, height: max(200, bounds.height - 62 - 22))
+        let width = min(max(bounds.width * 0.8, min(520, bounds.width - 96)), 1100, bounds.width - 96)
+        return NSRect(x: (bounds.width - width) / 2 - 20, y: 20, width: width, height: max(240, bounds.height - 40))
     }
+    /// Just the page inside the card, under its 38pt header.
+    func peekFrame() -> NSRect { let card = peekCard(); return NSRect(x: card.minX, y: card.minY + 38, width: card.width, height: card.height - 38) }
     func openPeek(_ url: String) {
         guard ready, SavedBrowserState.webURL(url) != nil else { return }
         closePeek(keep: false, animated: false)
@@ -60,31 +86,36 @@ extension BrowserController {
         scrim.layer?.backgroundColor = NSColor.black.withAlphaComponent(model.dark ? 0.45 : 0.28).cgColor
         scrim.onClick = { [weak self] in self?.closePeek(keep: false) }
         pageHost.addSubview(scrim, positioned: .above, relativeTo: nil); peekScrim = scrim
-        let bar = NSHostingView(rootView: PeekBar(model: model, keep: { [weak self] in self?.closePeek(keep: true) }, close: { [weak self] in self?.closePeek(keep: false) }))
+        let bar = NSHostingView(rootView: PeekBar(model: model, id: tab.id))
         bar.safeAreaRegions = []; bar.sizingOptions = []
-        root.addSubview(bar, positioned: .above, relativeTo: nil); peekBar = bar
+        pageHost.addSubview(bar, positioned: .above, relativeTo: nil); peekBar = bar
+        let actions = NSHostingView(rootView: PeekActions(model: model, close: { [weak self] in self?.closePeek(keep: false) },
+            keep: { [weak self] in self?.closePeek(keep: true) }, split: { [weak self] in self?.splitPeek() }))
+        actions.safeAreaRegions = []; actions.sizingOptions = []
+        pageHost.addSubview(actions, positioned: .above, relativeTo: nil); peekActions = actions
         layoutPeek()
         tab.id.withCString { DerivativeSetPeek($0) }
         ensurePage(tab)
-        animateIn(scrim); animateIn(bar)
+        animateIn(scrim); animateIn(bar); animateIn(actions)
         if !NSApp.isActive { NSApp.activate(ignoringOtherApps: true) }
         window.makeKeyAndOrderFront(nil)
     }
     func layoutPeek() {
         guard peekTab != nil else { return }
-        let card = peekFrame()
+        let card = peekCard(), page = peekFrame()
         peekScrim?.frame = pageHost.bounds
-        peekBar?.frame = NSRect(x: pageHost.frame.minX + card.minX, y: pageHost.frame.minY + 12, width: card.width, height: 42)
-        DerivativeSetPeekFrame(card.minX, card.minY, card.width, card.height)
+        peekBar?.frame = NSRect(x: card.minX, y: card.minY, width: card.width, height: 38)
+        peekActions?.frame = NSRect(x: card.maxX + 12, y: card.minY, width: 44, height: 140)
+        DerivativeSetPeekFrame(page.minX, page.minY, page.width, page.height)
     }
     func closePeek(keep: Bool, animated: Bool = true) {
         guard let tab = peekTab else { return }
         peekTab = nil
-        let scrim = peekScrim, bar = peekBar
-        peekScrim = nil; peekBar = nil
+        let scrim = peekScrim, bar = peekBar, actions = peekActions
+        peekScrim = nil; peekBar = nil; peekActions = nil
         let card = DerivativePeekView().map { Unmanaged<NSView>.fromOpaque($0).takeUnretainedValue() }
         let finish = { [weak self] in
-            scrim?.removeFromSuperview(); bar?.removeFromSuperview()
+            scrim?.removeFromSuperview(); bar?.removeFromSuperview(); actions?.removeFromSuperview()
             card?.layer?.cornerRadius = 0
             guard let self else { return }
             // A new peek may have opened while this one was animating away.
@@ -95,10 +126,17 @@ extension BrowserController {
         NSAnimationContext.runAnimationGroup({ context in
             context.duration = keep ? 0.24 : 0.16
             context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1)
-            scrim?.animator().alphaValue = 0; bar?.animator().alphaValue = 0
+            scrim?.animator().alphaValue = 0; bar?.animator().alphaValue = 0; actions?.animator().alphaValue = 0
             // Keep grows the card into the page; close fades it away.
             if keep { card?.animator().frame = pageHost.bounds } else { card?.animator().alphaValue = 0 }
         }, completionHandler: { MainActor.assumeIsolated { finish() } })
+    }
+    /// Keeps the peek as a tab and shows it in split view beside the page underneath.
+    func splitPeek() {
+        guard let tab = peekTab, let base = store.state.activeTabId else { closePeek(keep: true); return }
+        closePeek(keep: true, animated: false)
+        if model.splitShown { perform("split.close") }
+        perform("split.open", ["id": tab.id, "withId": base])
     }
     private func finishPeek(_ tab: BrowserTab, keep: Bool) {
         var tab = tab

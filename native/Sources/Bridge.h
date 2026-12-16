@@ -10,6 +10,7 @@ void DerivativeRequestQuit(void);
 int DerivativePageCount(void);
 void DerivativeNavigate(const char* url);
 void DerivativeBack(void);
+void DerivativePageCommand(const char* id, int command);
 void DerivativeForward(void);
 void DerivativeReload(void);
 int DerivativePageZoom(void);
@@ -52,6 +53,9 @@ void DerivativePasswordSaved(const char* token, bool saved);
 void DerivativePasswordAnswer(const char* token, int choice);
 void DerivativeCloseDevTools(void);
 void DerivativeShowDevTools(void);
+bool DerivativeDevToolsDocked(void);
+int DerivativeDevToolsDock(void);
+void DerivativeSetDevToolsDock(int side);
 // mode: 0 foreground tab, 1 background tab (⌘-click), 2 peek (⇧-click).
 void DerivativeOpenPopup(const char* opener, const char* url, int mode);
 void DerivativeSetPeek(const char* id);

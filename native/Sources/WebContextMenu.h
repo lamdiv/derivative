@@ -65,12 +65,9 @@ bool ExecuteWebMenu(CefRefPtr<CefBrowser> browser, const WebMenuTarget& target, 
     case SearchSelection:
       if (!target.selection.empty()) DerivativeContextAction(target.opener.c_str(), target.selection.c_str(), "search");
       return true;
-    case InspectElement: {
-      CefWindowInfo info; CefBrowserSettings settings;
-      info.hidden = getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
-      browser->GetHost()->ShowDevTools(info, nullptr, settings, CefPoint(target.x, target.y));
+    case InspectElement:
+      ShowDockedDevTools(browser, TabFor(browser), CefPoint(target.x, target.y));
       return true;
-    }
     default: return false;
   }
 }

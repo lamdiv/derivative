@@ -69,7 +69,14 @@ try {
   const unsafe = await context('#unsafe'); assert.ok(unsafe.items.some(i => i.label === 'Copy Link Address')); assert.ok(!unsafe.items.some(i => i.label === 'Open Link in New Tab'));
   await context('img'); await send('context.command', { command: commandFor('Inspect') });
   await waitFor(async () => (await snapshot()).devToolsOpen, 'Inspect did not open developer tools');
-  await send('context.closeTools'); await waitFor(async () => !(await snapshot()).devToolsOpen, 'Developer tools did not close');
+  await waitFor(async () => (await snapshot()).devToolsDocked, 'Developer tools must dock beside the page in the same window');
+  await send('context.closeTools'); await waitFor(async () => { const s = await snapshot(); return !s.devToolsOpen && !s.devToolsDocked; }, 'Developer tools did not close');
+  // ⌥⌘I (View → Developer Tools) toggles the docked tools.
+  await send('devtools.toggle'); await waitFor(async () => (await snapshot()).devToolsDocked, '⌥⌘I did not dock developer tools');
+  // View → Developer Tools Position moves open tools to the bottom, then back to the right (the default).
+  await send('devtools.dock', { side: '2' }); await waitFor(async () => (await snapshot()).devToolsDocked, 'Developer tools did not dock to the bottom');
+  await send('devtools.dock', { side: '0' }); await waitFor(async () => (await snapshot()).devToolsDocked, 'Developer tools did not dock back to the right');
+  await send('devtools.toggle'); await waitFor(async () => !(await snapshot()).devToolsOpen, '⌥⌘I did not close developer tools');
   const exited = new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error(logs)), 10000); app.once('exit', () => { clearTimeout(timer); resolve(); }); });
   await send('quit'); await exited; assert.equal(app.exitCode, 0, logs);
   console.log('PASS: real Chromium linked-image, editable text, selected text and unsafe-link menus; new-tab/split profile ownership, copied PNG data, downloaded image bytes, and working developer tools.');
