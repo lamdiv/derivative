@@ -10,6 +10,7 @@ void DerivativeRequestQuit(void);
 int DerivativePageCount(void);
 void DerivativeNavigate(const char* url);
 void DerivativeBack(void);
+void DerivativePageCommand(const char* id, int command);
 void DerivativeForward(void);
 void DerivativeReload(void);
 int DerivativePageZoom(void);

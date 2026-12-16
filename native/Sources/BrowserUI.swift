@@ -78,6 +78,7 @@ import QuartzCore
     var peekTab: BrowserTab?
     var peekScrim: PeekScrim?
     var peekBar: NSHostingView<PeekBar>?
+    var peekActions: NSHostingView<PeekActions>?
     var pendingPeekURLs: [String] = []
     var clearTabQueue: [String] = []
     var clearingTabID: String?
@@ -89,19 +90,16 @@ import QuartzCore
     var swipeTransition = 0
     var splitRatio = 0.5
     let splitDivider = SplitDivider()
-    /// A × at the top right of each split pane: closes that pane's tab.
-    lazy var splitCloseButtons: [NSButton] = (0..<2).map { index in
-        let button = NSButton(image: NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close tab") ?? NSImage(), target: self, action: #selector(closeSplitPane(_:)))
-        button.tag = index; button.isBordered = false; button.bezelStyle = .regularSquare
-        button.symbolConfiguration = .init(pointSize: 9, weight: .bold); button.contentTintColor = .secondaryLabelColor
-        button.wantsLayer = true; button.layer?.cornerRadius = 11; button.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.85).cgColor
-        button.toolTip = "Close tab"; button.setAccessibilityLabel("Close tab"); button.isHidden = true
-        return button
+    lazy var splitHeaders: [NSHostingView<SplitPaneHeader>] = (0..<2).map { index in
+        let header = NSHostingView(rootView: SplitPaneHeader(model: model, index: index, close: { [weak self] in self?.closeSplitPane(index: index) }))
+        header.safeAreaRegions = []; header.sizingOptions = []; header.isHidden = true; header.identifier = NSUserInterfaceItemIdentifier("derivative-overlay")
+        return header
     }
-    @objc func closeSplitPane(_ sender: NSButton) {
-        guard model.splitShown, model.splitIDs.indices.contains(sender.tag) else { return }
-        model.closeTab(model.splitIDs[sender.tag])
-    }
+    lazy var splitOutline: SplitOutline = {
+        let outline = SplitOutline(); outline.wantsLayer = true; outline.identifier = NSUserInterfaceItemIdentifier("derivative-overlay")
+        outline.layer?.borderWidth = 2; outline.layer?.cornerRadius = 10; outline.isHidden = true
+        return outline
+    }()
     let sidebarResizeHandle = SidebarResizeHandle()
     var zoomIndicator: ZoomIndicatorHost!
     var passwordPrompt: PasswordPromptHost!
@@ -174,7 +172,7 @@ import QuartzCore
             root.addSubview(button)
         }
         splitDivider.addGestureRecognizer(NSPanGestureRecognizer(target: self, action: #selector(resizeSplit(_:))))
-        pageHost.addSubview(splitDivider)
+        splitDivider.identifier = NSUserInterfaceItemIdentifier("derivative-overlay"); pageHost.addSubview(splitDivider)
         home = NSHostingView(rootView: HomeView(model: model, search: homeSearch, submit: { [weak self] in self?.navigate($0, newTab: true) }, choose: { [weak self] in self?.selectTab($0) }))
         pageHost.addSubview(home); home.autoresizingMask = [.width, .height]
         homeSearch.bind(to: store)
@@ -302,21 +300,14 @@ import QuartzCore
         splitDivider.isHidden = !model.splitShown
         if !splitDivider.isHidden {
             splitDivider.frame = NSRect(x: (pageHost.bounds.width-6)*splitRatio, y: 0, width: 6, height: pageHost.bounds.height)
-            let topPage = pageHost.subviews.last { view in !splitCloseButtons.contains { $0 === view } }
+            let topPage = pageHost.subviews.last { view in view !== splitOutline && !splitHeaders.contains { $0 === view } }
             if topPage !== splitDivider { pageHost.addSubview(splitDivider, positioned: .above, relativeTo: nil) }
         }
-        let paneEdges = [splitDivider.frame.minX, pageHost.bounds.width]
-        for (index, button) in splitCloseButtons.enumerated() {
-            button.isHidden = splitDivider.isHidden
-            guard !button.isHidden else { continue }
-            button.frame = NSRect(x: paneEdges[index]-30, y: 8, width: 22, height: 22)
-            let order = pageHost.subviews
-            if button.superview !== pageHost || (order.firstIndex { $0 === button } ?? 0) < (order.firstIndex { $0 === splitDivider } ?? 0) { pageHost.addSubview(button, positioned: .above, relativeTo: nil) }
-        }
+        layoutSplitHeaders()
         layoutPeek()
         layoutLinkStatus()
         if splitDrop.superview != nil { splitDrop.frame = pageHost.frame }
-        if ready { DerivativeLayoutPages(); layoutErrors() }
+        if ready { DerivativeLayoutPages(); layoutSplitHeaders(); layoutErrors() }
         layoutFindBar()
         alignWindowButtons()
     }
@@ -640,6 +631,12 @@ import QuartzCore
         menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.addItem(fullscreen)
         let unsplit = NSMenuItem(title: "Separate Split View", action: #selector(separateSplit), keyEquivalent: ""); unsplit.target = self
         menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.insertItem(unsplit, at: 2)
+        // Arc's ⌃⇧=. Shift turns = into + on most keyboards, so ⌃+ is a hidden alternate.
+        let split = NSMenuItem(title: "Split with Previous Tab", action: #selector(splitWithPrevious), keyEquivalent: "="); split.target = self; split.keyEquivalentModifierMask = [.control, .shift]
+        let splitPlus = NSMenuItem(title: "Split with Previous Tab", action: #selector(splitWithPrevious), keyEquivalent: "+"); splitPlus.target = self; splitPlus.keyEquivalentModifierMask = [.control]
+        splitPlus.isHidden = true; splitPlus.allowsKeyEquivalentWhenHidden = true
+        menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.insertItem(split, at: 2)
+        menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.insertItem(splitPlus, at: 3)
         let privateItem = NSMenuItem(title: "New Private Tab", action: #selector(openPrivate), keyEquivalent: "n"); privateItem.target = self; privateItem.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(privateItem, at: 1)
         let reopen = NSMenuItem(title: "Reopen Closed Tab", action: #selector(reopenTab), keyEquivalent: "t"); reopen.target = self; reopen.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(reopen, at: 2)
         menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(.separator(), at: 3)

@@ -73,6 +73,13 @@ try{
   await waitFor(async()=>{const s=await snapshot();return s.state.tabs.length===count&&!s.state.tabs.some(t=>t.id===kept);},'kept peek tab did not close');
   await command(driver,'peek.open',{url:address+'/peek2'});await waitFor(async()=>(await snapshot()).peekTitle==='Page /peek2','peek 2 did not reload');
   await command(driver,'peek.keep');await waitFor(async()=>{const s=await snapshot();return !s.peekOpen&&s.state.tabs.length===count+1;},'second peek keep');}
+  // The peek card's split button keeps it as a tab beside the page underneath.
+  {const base=(await snapshot()).state.activeTabId;
+  await command(driver,'peek.open',{url:address+'/peek3'});await waitFor(async()=>(await snapshot()).peekTitle==='Page /peek3','peek 3 did not load');
+  await command(driver,'peek.split');
+  let peeked;await waitFor(async()=>{const s=await snapshot();peeked=s.state.tabs.find(t=>t.url===address+'/peek3');return !s.peekOpen&&peeked&&s.splitIDs.join()===[base,peeked.id].join()&&s.splitCloseButtons===2;},'peek split did not open split view');
+  await command(driver,'split.close');await command(driver,'closeTab',{id:peeked.id});
+  await waitFor(async()=>(await snapshot()).state.tabs.length===count+1,'peek split tab did not close');}
   // Dragging a sidebar tab onto the page splits it beside the current tab.
   {const tabs=(await snapshot()).state.tabs;const a=tabs.find(t=>t.url===address+'/fresh'),b=tabs.find(t=>t.url===address+'/other');
   await command(driver,'selectTab',{id:a.id});await command(driver,'dragTab',{id:b.id});
@@ -95,7 +102,13 @@ try{
   const [left,right]=(await snapshot()).splitIDs,closedURL=(await snapshot()).state.tabs.find(t=>t.id===right).url;
   await command(driver,'splitCloseButton',{index:1});
   await waitFor(async()=>{const s=await snapshot();return s.splitIDs.length===0&&s.splitCloseButtons===0&&!s.state.tabs.some(t=>t.id===right)&&s.state.tabs.some(t=>t.id===left);},'right pane × must close only that tab');
-  await command(driver,'reopen');await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===closedURL),'reopen the closed split tab');}
+  await command(driver,'reopen');await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===closedURL),'reopen the closed split tab');
+  // ⌃⇧= (Arc's shortcut) splits the current tab with the one used before it. 262144 = control, 131072 = shift.
+  const reopened=(await snapshot()).state.tabs.find(t=>t.url===closedURL);
+  await command(driver,'selectTab',{id:reopened.id});await command(driver,'selectTab',{id:left});
+  await command(driver,'menuKey',{key:'=',modifiers:262144+131072});
+  await waitFor(async()=>{const s=await snapshot();return s.splitIDs.length===2&&s.splitIDs.includes(left)&&s.splitIDs.includes(reopened.id)&&s.splitCloseButtons===2;},'⌃⇧= did not split with the previous tab');
+  await command(driver,'split.close');}
   // The split group stays where its tab is in the list instead of jumping to the top.
   {const tabs=(await snapshot()).state.tabs.filter(t=>!t.pinned&&!t.favoriteId);assert.ok(tabs.length>=3);
   const last=tabs[tabs.length-1],first=tabs[0];

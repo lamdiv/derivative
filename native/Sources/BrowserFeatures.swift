@@ -311,6 +311,7 @@ import SwiftUI
         case "peek.prewarm": prewarmPeek(values["url"] ?? "")
         case "peek.keep": closePeek(keep: true)
         case "peek.close": closePeek(keep: false)
+        case "peek.split": splitPeek()
         case "command.newSpace":
             let palette = SpacePalette.all.map(\.id).first { color in !store.state.spaces.contains { $0.color == color } } ?? "lavender"
             store.createSpace(name: "Space \(store.state.spaces.count + 1)", color: palette, icon: "✳"); showActive()

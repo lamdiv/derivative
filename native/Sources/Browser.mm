@@ -1023,6 +1023,7 @@ extern "C" void DerivativeCreatePage(const char* id, const char* space, const ch
     pages.erase(id); DerivativeTabError(id, "Unable to open this page. Please try again.");
   }
 }
+constexpr CGFloat kSplitHeader = 36;
 extern "C" void DerivativeLayoutPages() {
   CEF_REQUIRE_UI_THREAD();
   for (auto& [key, page] : pages) {
@@ -1037,7 +1038,9 @@ extern "C" void DerivativeLayoutPages() {
     if (!peekPage.empty() && key == peekPage) {
       // The peek card floats above everything else in the page area.
       if (host.subviews.lastObject != page.view) [host addSubview:page.view positioned:NSWindowAbove relativeTo:nil];
+      // The card's own header (PeekHeader in Peek.swift) is its rounded top; the page rounds only the bottom.
       page.view.wantsLayer = YES; page.view.layer.cornerRadius = 12; page.view.layer.masksToBounds = YES;
+      page.view.layer.maskedCorners = page.view.layer.geometryFlipped ? (kCALayerMinXMaxYCorner|kCALayerMaxXMaxYCorner) : (kCALayerMinXMinYCorner|kCALayerMaxXMinYCorner);
       if (!NSEqualRects(page.view.frame, peekFrame)) page.view.frame = peekFrame;
       page.view.autoresizingMask = NSViewNotSizable;
       if (!page.peekShown) {
@@ -1052,7 +1055,11 @@ extern "C" void DerivativeLayoutPages() {
     }
     if (page.view.superview != host) {
       // While a peek is open, keep regular pages underneath its scrim and card.
+      // Split controls (divider, headers, outline) are marked "derivative-overlay" and stay above pages.
+      NSView* overlay = nil;
+      for (NSView* view in host.subviews) if ([view.identifier isEqualToString:@"derivative-overlay"]) { overlay = view; break; }
       if (!peekPage.empty() && host.subviews.lastObject) [host addSubview:page.view positioned:NSWindowBelow relativeTo:host.subviews.lastObject];
+      else if (overlay) [host addSubview:page.view positioned:NSWindowBelow relativeTo:overlay];
       else [host addSubview:page.view];
     }
     NSRect frame = host.bounds;
@@ -1060,6 +1067,8 @@ extern "C" void DerivativeLayoutPages() {
       const CGFloat left = (frame.size.width-6)*splitRatio;
       if (key == splitFirst) frame.size.width = left;
       else { frame.origin.x = left+6; frame.size.width -= left+6; }
+      // Each pane has its own header (back, forward, address, close) above the page; see SplitHeaders.swift.
+      frame.origin.y += kSplitHeader; frame.size.height = std::max<CGFloat>(1, frame.size.height-kSplitHeader);
     }
     if (!NSEqualRects(page.view.frame, frame)) page.view.frame = frame;
     const NSAutoresizingMaskOptions mask = splitFirst.empty() ? NSViewWidthSizable|NSViewHeightSizable : NSViewNotSizable;
@@ -1128,6 +1137,14 @@ extern "C" void DerivativeRequestQuit() {
   FinishIfClosed();
 }
 extern "C" void DerivativeNavigate(const char* url) { if (auto page = Active(); page && IsWebsite(url)) page->GetMainFrame()->LoadURL(url); }
+// Back (0), forward (1) or reload (2) for any page, such as a split pane or the peek card.
+extern "C" void DerivativePageCommand(const char* id, int command) {
+  auto found = pages.find(id ? id : ""); if (found == pages.end() || !found->second.browser) return;
+  auto page = found->second.browser;
+  if (command == 0 && page->CanGoBack()) page->GoBack();
+  else if (command == 1 && page->CanGoForward()) page->GoForward();
+  else if (command == 2) page->Reload();
+}
 extern "C" void DerivativeBack() { if (auto page = Active(); page && page->CanGoBack()) page->GoBack(); }
 extern "C" void DerivativeForward() { if (auto page = Active(); page && page->CanGoForward()) page->GoForward(); }
 extern "C" void DerivativeReload() { if (auto page = Active()) page->Reload(); }
