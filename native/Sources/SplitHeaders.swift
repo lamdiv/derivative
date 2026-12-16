@@ -13,7 +13,8 @@ struct SplitPaneHeader: View {
     private var active: Bool { id == nil ? model.paneIDs.count == 2 : model.store.state.activeTabId == id && model.paneIDs.count == 2 && model.splitShown }
     var body: some View {
         HStack(spacing: 2) {
-            ForEach([("arrow.left", 0, "Back"), ("arrow.right", 1, "Forward"), ("arrow.clockwise", 2, "Reload")], id: \.1) { icon, command, label in
+            // The empty pane has no page to go back in or reload.
+            ForEach(id == nil ? [] : [("arrow.left", 0, "Back"), ("arrow.right", 1, "Forward"), ("arrow.clockwise", 2, "Reload")], id: \.1) { icon, command, label in
                 Button { focus(); id?.withCString { DerivativePageCommand($0, Int32(command)) } } label: {
                     Image(systemName: icon).font(.system(size: 11, weight: .medium)).frame(width: 24, height: 24).contentShape(Rectangle())
                 }.help(label).accessibilityLabel(label)

@@ -181,15 +181,54 @@ void DockDevToolsWindow(int tries) {
     found.styleMask = NSWindowStyleMaskBorderless; found.hasShadow = NO;
     found.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;
     found.releasedWhenClosed = NO;
+    // Rounded like the page card it sits beside.
+    found.opaque = NO; found.backgroundColor = NSColor.clearColor;
+    found.contentView.wantsLayer = YES; found.contentView.layer.cornerRadius = 10; found.contentView.layer.cornerCurve = kCACornerCurveContinuous; found.contentView.layer.masksToBounds = YES;
     devToolsWindow = found;
     if (!getenv("DERIVATIVE_NATIVE_AUTOMATED")) [host.window addChildWindow:found ordered:NSWindowAbove];
     DerivativeLayoutPages();
   });
 }
-class DevToolsClient final : public CefClient, public CefLifeSpanHandler {
+extern "C" void DerivativeMoveDevTools(int side);
+const char* kDockNames[] = {"right", "left", "bottom", "undocked"};
+// DevTools' own ⋮ → "Dock side" buttons. CEF's DevTools page hides them (no
+// can_dock) and ignores what they send, so the page is reloaded with them on,
+// and a small script reports the side picked there back through the console.
+class DevToolsClient final : public CefClient, public CefLifeSpanHandler, public CefLoadHandler, public CefDisplayHandler {
  public:
   CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
-  void OnAfterCreated(CefRefPtr<CefBrowser>) override { DockDevToolsWindow(8); }
+  CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
+  CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+  // With its dock buttons on, the DevTools page tries to open its device-mode
+  // frame as a window of its own; Derivative has no use for that window.
+  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int, const CefString&, const CefString&, WindowOpenDisposition, bool,
+      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&, CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override { return true; }
+  void OnLoadEnd(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int) override {
+    if (!frame->IsMain()) return;
+    const std::string url = frame->GetURL().ToString();
+    if (url.rfind("devtools://", 0) != 0) return;
+    // The page always believes it's in a window of its own: docked, it would
+    // save room for the page beside itself, and Derivative already places
+    // the page. Only the menu choice is taken from it.
+    frame->ExecuteJavaScript("try{InspectorFrontendHost.setPreference('currentDockState',JSON.stringify('undocked'))}catch(e){}", url, 0);
+    if (url.find("can_dock=true") == std::string::npos) { frame->LoadURL(url+(url.find('?') == std::string::npos ? "?" : "&")+"can_dock=true"); return; }
+    frame->ExecuteJavaScript(R"JS((() => {
+      const host = window.InspectorFrontendHost; if (!host || host.__derivativeDock) return; host.__derivativeDock = true;
+      const set = host.setPreference.bind(host);
+      host.setPreference = (key, value) => { set(key, value); if (key === 'currentDockState') { try { console.log('derivative-dock:' + JSON.parse(value)); } catch {} } };
+      host.setIsDocked = (docked, callback) => { if (callback) setTimeout(callback, 0); };
+    })())JS", url, 0);
+  }
+  bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t, const CefString& message, const CefString&, int) override {
+    const std::string text = message.ToString(), prefix = "derivative-dock:";
+    if (text.rfind(prefix, 0) != 0) return false;
+    const std::string name = text.substr(prefix.size());
+    // "undocked" is what Derivative itself tells the page, so it's never a choice to act on (and acting on it would loop).
+    for (int side = 0; side < 3; side++) if (name == kDockNames[side])
+      dispatch_async(dispatch_get_main_queue(), ^{ DerivativeMoveDevTools(side); });
+    return true;
+  }
+  void OnAfterCreated(CefRefPtr<CefBrowser>) override { DockDevToolsWindow(40); }
   void OnBeforeClose(CefRefPtr<CefBrowser>) override {
     if (NSWindow* window = devToolsWindow) [window.parentWindow removeChildWindow:window];
     devToolsWindow = nil; devToolsTab.clear(); [devToolsSeam removeFromSuperview]; DerivativeLayoutPages();
@@ -1538,8 +1577,9 @@ extern "C" bool DerivativeDevToolsDocked() {
 }
 extern "C" int DerivativeDevToolsDock() { return DevToolsSide(); }
 // Moves open DevTools to the chosen side (or out to a window) by reopening them there.
-extern "C" void DerivativeSetDevToolsDock(int side) {
-  if (side < 0 || side > 3 || side == DevToolsSide()) return;
+extern "C" void DerivativeSetDevToolsDock(int side) { if (side != DevToolsSide()) DerivativeMoveDevTools(side); }
+extern "C" void DerivativeMoveDevTools(int side) {
+  if (side < 0 || side > 3) return;
   [DevToolsDefaults() setInteger:side forKey:@"DevToolsDock"];
   auto found = pages.find(devToolsTab);
   if (found == pages.end() || !found->second.browser) { DerivativeLayoutPages(); return; }

@@ -644,7 +644,7 @@ struct SearchView: View {
                             VStack(alignment: .leading, spacing: 3) { Text(result.title).font(.system(size: 13, weight: .medium)); Text(result.detail).font(.system(size: 11)).foregroundStyle(.secondary) }.lineLimit(1)
                             Spacer()
                             // Open tabs say so, like Arc: picking one switches to it instead of opening another.
-                            if result.kind == "tab" {
+                            if result.kind == "tab" && result.id != browser.store.state.activeTabId {
                                 HStack(spacing: 4) { Text("Switch to Tab"); Image(systemName: "arrow.right") }
                                     .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).fixedSize()
                                     .opacity(index == min(max(0, model.selected), results.count-1) ? 1 : 0.55)
