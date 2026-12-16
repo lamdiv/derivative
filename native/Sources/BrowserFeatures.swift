@@ -331,6 +331,7 @@ import SwiftUI
         case "command.pin": pinActiveTab()
         case "command.find": showFind()
         case "devtools.open": DerivativeShowDevTools()
+        case "devtools.dock": DerivativeSetDevToolsDock(Int32(values["side"] ?? "") ?? 0)
         case "devtools.toggle": if DerivativeHasDevTools() { DerivativeCloseDevTools() } else { DerivativeShowDevTools() }
         case "welcome": showWelcome()
         case "welcome.done": finishWelcome()

@@ -73,6 +73,9 @@ try {
   await send('context.closeTools'); await waitFor(async () => { const s = await snapshot(); return !s.devToolsOpen && !s.devToolsDocked; }, 'Developer tools did not close');
   // ⌥⌘I (View → Developer Tools) toggles the docked tools.
   await send('devtools.toggle'); await waitFor(async () => (await snapshot()).devToolsDocked, '⌥⌘I did not dock developer tools');
+  // View → Developer Tools Position moves open tools to the bottom, then back to the right (the default).
+  await send('devtools.dock', { side: '2' }); await waitFor(async () => (await snapshot()).devToolsDocked, 'Developer tools did not dock to the bottom');
+  await send('devtools.dock', { side: '0' }); await waitFor(async () => (await snapshot()).devToolsDocked, 'Developer tools did not dock back to the right');
   await send('devtools.toggle'); await waitFor(async () => !(await snapshot()).devToolsOpen, '⌥⌘I did not close developer tools');
   const exited = new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error(logs)), 10000); app.once('exit', () => { clearTimeout(timer); resolve(); }); });
   await send('quit'); await exited; assert.equal(app.exitCode, 0, logs);

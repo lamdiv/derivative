@@ -609,11 +609,15 @@ import QuartzCore
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { restoreWindowControl(); return true }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
     @objc func toggleDevTools() { perform("devtools.toggle") }
+    @objc func setDevToolsDock(_ item: NSMenuItem) { perform("devtools.dock", ["side": String(item.tag)]) }
     @objc func separateSplit() { perform("split.close", [:]) }
     @objc func getExtensions() { perform("extensions.store") }
     @objc func openExtensionFromMenu(_ item: NSMenuItem) { if let id = item.representedObject as? String { perform("extension.open", ["id": id]) } }
     @objc func manageExtensions() { perform("extensions.manage") }
-    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool { item.action == #selector(separateSplit) ? model.splitIDs.count == 2 : true }
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(setDevToolsDock(_:)) { item.state = Int(DerivativeDevToolsDock()) == item.tag ? .on : .off; return true }
+        return item.action == #selector(separateSplit) ? model.splitIDs.count == 2 : true
+    }
     private func installMenu() {
         let menu = NSMenu()
         func section(_ title: String, _ items: [(String, Selector, String)]) {
@@ -655,6 +659,13 @@ import QuartzCore
         menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.insertItem(splitPlus, at: 3)
         let tools = NSMenuItem(title: "Developer Tools", action: #selector(toggleDevTools), keyEquivalent: "i"); tools.target = self; tools.keyEquivalentModifierMask = [.command, .option]
         menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.addItem(tools)
+        // Where Developer Tools sit, like Chrome's "Dock side".
+        let dock = NSMenuItem(title: "Developer Tools Position", action: nil, keyEquivalent: ""); let sides = NSMenu(title: "Developer Tools Position")
+        for (index, name) in ["Dock to Right", "Dock to Left", "Dock to Bottom", "Separate Window"].enumerated() {
+            let item = NSMenuItem(title: name, action: #selector(setDevToolsDock(_:)), keyEquivalent: ""); item.target = self; item.tag = index; sides.addItem(item)
+        }
+        dock.submenu = sides
+        menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.addItem(dock)
         let privateItem = NSMenuItem(title: "New Private Tab", action: #selector(openPrivate), keyEquivalent: "n"); privateItem.target = self; privateItem.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(privateItem, at: 1)
         let reopen = NSMenuItem(title: "Reopen Closed Tab", action: #selector(reopenTab), keyEquivalent: "t"); reopen.target = self; reopen.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(reopen, at: 2)
         menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(.separator(), at: 3)

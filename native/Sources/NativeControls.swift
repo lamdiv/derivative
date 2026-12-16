@@ -643,6 +643,12 @@ struct SearchView: View {
                             else { SiteIcon(url: result.url, title: result.title, size: 20, allowsNetwork: loadIcons && result.loadsIcon, networkDelay: 150_000_000).padding(4) }
                             VStack(alignment: .leading, spacing: 3) { Text(result.title).font(.system(size: 13, weight: .medium)); Text(result.detail).font(.system(size: 11)).foregroundStyle(.secondary) }.lineLimit(1)
                             Spacer()
+                            // Open tabs say so, like Arc: picking one switches to it instead of opening another.
+                            if result.kind == "tab" {
+                                HStack(spacing: 4) { Text("Switch to Tab"); Image(systemName: "arrow.right") }
+                                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary).fixedSize()
+                                    .opacity(index == min(max(0, model.selected), results.count-1) ? 1 : 0.55)
+                            }
                         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                     }
                     if result.kind == "tab" { Button { browser.closeTab(result.id) } label: { Image(systemName: "xmark").font(.system(size: 11)).padding(10) }.accessibilityLabel("Close result \(result.title)") }
