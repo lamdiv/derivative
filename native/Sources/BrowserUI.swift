@@ -608,6 +608,7 @@ import QuartzCore
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool { restoreWindowControl(); return true }
     func applicationSupportsSecureRestorableState(_ app: NSApplication) -> Bool { true }
+    @objc func toggleDevTools() { perform("devtools.toggle") }
     @objc func separateSplit() { perform("split.close", [:]) }
     @objc func getExtensions() { perform("extensions.store") }
     @objc func openExtensionFromMenu(_ item: NSMenuItem) { if let id = item.representedObject as? String { perform("extension.open", ["id": id]) } }
@@ -652,6 +653,8 @@ import QuartzCore
         splitPlus.isHidden = true; splitPlus.allowsKeyEquivalentWhenHidden = true
         menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.insertItem(split, at: 2)
         menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.insertItem(splitPlus, at: 3)
+        let tools = NSMenuItem(title: "Developer Tools", action: #selector(toggleDevTools), keyEquivalent: "i"); tools.target = self; tools.keyEquivalentModifierMask = [.command, .option]
+        menu.items.first(where: { $0.submenu?.title == "View" })?.submenu?.addItem(tools)
         let privateItem = NSMenuItem(title: "New Private Tab", action: #selector(openPrivate), keyEquivalent: "n"); privateItem.target = self; privateItem.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(privateItem, at: 1)
         let reopen = NSMenuItem(title: "Reopen Closed Tab", action: #selector(reopenTab), keyEquivalent: "t"); reopen.target = self; reopen.keyEquivalentModifierMask = [.command, .shift]; menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(reopen, at: 2)
         menu.items.first(where: { $0.submenu?.title == "File" })?.submenu?.insertItem(.separator(), at: 3)

@@ -127,6 +127,56 @@ void External(const CefString& value) {
   alert.informativeText = [text substringToIndex:MIN(text.length, 300)]; [alert addButtonWithTitle:@"Cancel"]; [alert addButtonWithTitle:@"Open"];
   [alert beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) { if (response == NSAlertSecondButtonReturn) [[NSWorkspace sharedWorkspace] openURL:url]; }];
 }
+// Developer Tools dock inside the window, on the right of their tab's page
+// (or pane), instead of floating in a window of their own. CEF only makes
+// DevTools as a Chrome-style window, so that window loses its frame and rides
+// on the main window as a child window placed over the page's right side.
+__weak NSWindow* devToolsWindow;    // The DevTools window while it's open.
+std::string devToolsTab;            // The page it inspects.
+CGFloat devToolsWidth = 440;
+NSArray<NSWindow*>* windowsBeforeDevTools = @[];
+// CEF builds DevTools as a Chrome-style window with no handle we can ask for,
+// so find the window that appeared when they opened and dock it.
+void DockDevToolsWindow(int tries) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 50*NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    if (devToolsTab.empty() || !host.window) return;
+    NSWindow* found = nil;
+    for (NSWindow* window in NSApp.windows)
+      if (![windowsBeforeDevTools containsObject:window] && window != host.window && ![window isKindOfClass:NSPanel.class] && window.contentView && window.parentWindow == nil && window.sheetParent == nil) found = window;
+    if (!found) { if (tries > 0) DockDevToolsWindow(tries-1); return; }
+    found.styleMask = NSWindowStyleMaskBorderless; found.hasShadow = NO;
+    found.collectionBehavior = NSWindowCollectionBehaviorFullScreenAuxiliary | NSWindowCollectionBehaviorMoveToActiveSpace;
+    found.releasedWhenClosed = NO;
+    devToolsWindow = found;
+    if (!getenv("DERIVATIVE_NATIVE_AUTOMATED")) [host.window addChildWindow:found ordered:NSWindowAbove];
+    DerivativeLayoutPages();
+  });
+}
+class DevToolsClient final : public CefClient, public CefLifeSpanHandler {
+ public:
+  CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+  void OnAfterCreated(CefRefPtr<CefBrowser>) override { DockDevToolsWindow(8); }
+  void OnBeforeClose(CefRefPtr<CefBrowser>) override {
+    if (NSWindow* window = devToolsWindow) [window.parentWindow removeChildWindow:window];
+    devToolsWindow = nil; devToolsTab.clear(); DerivativeLayoutPages();
+  }
+  IMPLEMENT_REFCOUNTING(DevToolsClient);
+};
+void ShowDockedDevTools(CefRefPtr<CefBrowser> browser, const std::string& tab, const CefPoint& inspect) {
+  if (!browser || !host) return;
+  if (browser->GetHost()->HasDevTools() && devToolsTab == tab) { browser->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), inspect); return; }
+  // One docked DevTools at a time.
+  if (!devToolsTab.empty()) if (auto other = pages.find(devToolsTab); other != pages.end() && other->second.browser) other->second.browser->GetHost()->CloseDevTools();
+  devToolsTab = tab; windowsBeforeDevTools = [NSApp.windows copy];
+  CefWindowInfo info; CefBrowserSettings settings;
+  info.hidden = getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
+  browser->GetHost()->ShowDevTools(info, new DevToolsClient(), settings, inspect);
+  DerivativeLayoutPages();
+}
+std::string TabFor(CefRefPtr<CefBrowser> browser) {
+  for (auto& [key, page] : pages) if (page.browser && page.browser->IsSame(browser)) return key;
+  return "";
+}
 #include "WebContextMenu.h"
 void Publish(const std::string& id) {
   CEF_REQUIRE_UI_THREAD();
@@ -1026,6 +1076,7 @@ extern "C" void DerivativeCreatePage(const char* id, const char* space, const ch
 constexpr CGFloat kSplitHeader = 36;
 extern "C" void DerivativeLayoutPages() {
   CEF_REQUIRE_UI_THREAD();
+  if (NSWindow* tools = devToolsWindow; tools && (!Visible(devToolsTab) || devToolsTab == peekPage) && tools.visible) [tools orderOut:nil];
   for (auto& [key, page] : pages) {
     if (!page.view) continue;
     if (!Visible(key)) {
@@ -1069,6 +1120,20 @@ extern "C" void DerivativeLayoutPages() {
       else { frame.origin.x = left+6; frame.size.width -= left+6; }
       // Each pane has its own header (back, forward, address, close) above the page; see SplitHeaders.swift.
       frame.origin.y += kSplitHeader; frame.size.height = std::max<CGFloat>(1, frame.size.height-kSplitHeader);
+    }
+    if (key == devToolsTab && !devToolsTab.empty() && key != peekPage) {
+      // Docked DevTools take the right of this page's area; the page keeps the rest.
+      const CGFloat width = std::min(devToolsWidth, std::floor(frame.size.width*0.5));
+      NSRect tools = frame; tools.origin.x = NSMaxX(frame)-width; tools.size.width = width;
+      frame.size.width -= width+1;
+      if (NSWindow* window = devToolsWindow) {
+        const NSRect screen = [host.window convertRectToScreen:[host convertRect:tools toView:nil]];
+        if (!NSEqualRects(window.frame, screen)) [window setFrame:screen display:YES];
+        if (!getenv("DERIVATIVE_NATIVE_AUTOMATED")) {
+          if (window.parentWindow != host.window) [host.window addChildWindow:window ordered:NSWindowAbove];
+          if (!window.visible) [window orderFront:nil];
+        }
+      }
     }
     if (!NSEqualRects(page.view.frame, frame)) page.view.frame = frame;
     const NSAutoresizingMaskOptions mask = splitFirst.empty() ? NSViewWidthSizable|NSViewHeightSizable : NSViewNotSizable;
@@ -1410,11 +1475,14 @@ extern "C" int DerivativePasswordWindowCount() { return static_cast<int>(passwor
 
 extern "C" bool DerivativeHasDevTools() { auto browser = Active(); return browser && browser->GetHost()->HasDevTools(); }
 extern "C" void DerivativeCloseDevTools() { if (auto browser = Active()) browser->GetHost()->CloseDevTools(); }
-extern "C" void DerivativeShowDevTools() {
-  auto browser = Active(); if (!browser) return;
-  CefWindowInfo info; CefBrowserSettings settings;
-  info.hidden = getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
-  browser->GetHost()->ShowDevTools(info, nullptr, settings, CefPoint());
+extern "C" void DerivativeShowDevTools() { if (auto browser = Active()) ShowDockedDevTools(browser, selected, CefPoint()); }
+// For tests: DevTools are docked in the main window, beside the inspected page.
+extern "C" bool DerivativeDevToolsDocked() {
+  auto found = pages.find(devToolsTab); NSWindow* tools = devToolsWindow;
+  const bool parented = tools.parentWindow == host.window || getenv("DERIVATIVE_NATIVE_AUTOMATED");
+  if (!tools || !parented || found == pages.end() || !found->second.view) return false;
+  const NSRect page = [host.window convertRectToScreen:[found->second.view convertRect:found->second.view.bounds toView:nil]];
+  return (tools.styleMask & NSWindowStyleMaskTitled) == 0 && NSMaxX(page) <= NSMinX(tools.frame)+0.5 && NSContainsRect(host.window.frame, tools.frame);
 }
 
 // Test launches exercise the same browser-side callback used by native CEF keys.

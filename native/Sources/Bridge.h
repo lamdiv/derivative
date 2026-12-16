@@ -53,6 +53,7 @@ void DerivativePasswordSaved(const char* token, bool saved);
 void DerivativePasswordAnswer(const char* token, int choice);
 void DerivativeCloseDevTools(void);
 void DerivativeShowDevTools(void);
+bool DerivativeDevToolsDocked(void);
 // mode: 0 foreground tab, 1 background tab (⌘-click), 2 peek (⇧-click).
 void DerivativeOpenPopup(const char* opener, const char* url, int mode);
 void DerivativeSetPeek(const char* id);

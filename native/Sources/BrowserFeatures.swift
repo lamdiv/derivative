@@ -331,6 +331,7 @@ import SwiftUI
         case "command.pin": pinActiveTab()
         case "command.find": showFind()
         case "devtools.open": DerivativeShowDevTools()
+        case "devtools.toggle": if DerivativeHasDevTools() { DerivativeCloseDevTools() } else { DerivativeShowDevTools() }
         case "welcome": showWelcome()
         case "welcome.done": finishWelcome()
         // While a popover is open the page must not keep receiving mouse moves
