@@ -99,7 +99,7 @@ import QuartzCore
         return button
     }
     @objc func closeSplitPane(_ sender: NSButton) {
-        guard model.splitIDs.count == 2, model.splitIDs.indices.contains(sender.tag) else { return }
+        guard model.splitShown, model.splitIDs.indices.contains(sender.tag) else { return }
         model.closeTab(model.splitIDs[sender.tag])
     }
     let sidebarResizeHandle = SidebarResizeHandle()
@@ -299,7 +299,7 @@ import QuartzCore
             let height = min(overlayKind == "recent" ? Double(model.recentIDs.count)*54+60 : 620, bounds.height-80)
             panel.frame = overlayKind == "welcome" ? bounds : NSRect(x: (bounds.width-width)/2, y: max(40, (bounds.height-height)/2), width: width, height: height)
         }
-        splitDivider.isHidden = model.splitIDs.count != 2
+        splitDivider.isHidden = !model.splitShown
         if !splitDivider.isHidden {
             splitDivider.frame = NSRect(x: (pageHost.bounds.width-6)*splitRatio, y: 0, width: 6, height: pageHost.bounds.height)
             let topPage = pageHost.subviews.last { view in !splitCloseButtons.contains { $0 === view } }
@@ -351,13 +351,13 @@ import QuartzCore
         dismissZoomIndicator()
         model.siteControlsOpen = false
         if !preserveSearch || store.active == nil { closeOverlay(focus: false) }
-        if model.splitIDs.count == 2 && (!model.splitIDs.contains(store.state.activeTabId ?? "") || model.splitIDs.contains(where: { id in !store.currentTabs.contains { $0.id == id } })) { model.splitIDs = [] }
+        if model.splitIDs.count == 2 && (model.splitIDs.contains(where: { id in !store.currentTabs.contains { $0.id == id } })) { model.splitIDs = [] }
         let savedSplit: [String]? = model.splitIDs.count == 2 ? model.splitIDs : nil
         if store.state.split != savedSplit { store.state.split = savedSplit }
         if savedSplit != nil, store.state.splitRatio != splitRatio { store.state.splitRatio = splitRatio }
         if findBar != nil, findTabID != store.state.activeTabId { hideFind(focusPage: false) }
         findTabID = store.state.activeTabId
-        let pair = model.splitIDs
+        let pair = model.splitShown ? model.splitIDs : []
         let first = pair.count == 2 ? pair[0] : ""
         let second = pair.count == 2 ? pair[1] : ""
         first.withCString { a in second.withCString { b in DerivativeSetSplit(a, b, splitRatio) } }

@@ -86,6 +86,6 @@ extension BrowserController {
     guard let controller = currentController else { return }
     let id = String(cString: id)
     // Only the page you're looking at (or the peek) may show a hint.
-    guard id == controller.store.state.activeTabId || controller.model.splitIDs.contains(id) || id == controller.peekTab?.id else { return }
+    guard id == controller.store.state.activeTabId || (controller.model.splitShown && controller.model.splitIDs.contains(id)) || id == controller.peekTab?.id else { return }
     controller.setHoverLink(String(cString: url))
 }
