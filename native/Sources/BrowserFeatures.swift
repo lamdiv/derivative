@@ -50,14 +50,14 @@ import SwiftUI
     @objc func zoomOutPage() { setPageZoom(PageZoom.next(Int(DerivativePageZoom()), direction: -1)) }
     @objc func resetPageZoom() { setPageZoom(100) }
     @objc func resizeSplit(_ gesture: NSPanGestureRecognizer) {
-        guard model.splitIDs.count == 2 else { return }
+        guard model.splitShown else { return }
         let point = gesture.location(in: pageHost)
         splitRatio = min(0.8, max(0.2, point.x / max(1, pageHost.bounds.width-6)))
         if let first = model.splitIDs.first, let second = model.splitIDs.last { first.withCString { a in second.withCString { b in DerivativeSetSplit(a, b, splitRatio) } } }
         layout()
     }
     func layoutErrors() {
-        let visible = model.splitIDs.count == 2 ? model.splitIDs : [store.state.activeTabId ?? ""]
+        let visible = model.splitShown ? model.splitIDs : [store.state.activeTabId ?? ""]
         let errors = store.state.tabs.filter { visible.contains($0.id) && $0.error != nil }
         for id in Array(errorPanels.keys) where !errors.contains(where: { $0.id == id }) { errorPanels.removeValue(forKey: id)?.removeFromSuperview() }
         for tab in errors {

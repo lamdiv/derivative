@@ -86,6 +86,12 @@ try{
   // Each split pane has a × that closes that pane's tab; the other tab stays open on its own.
   await command(driver,'selectTab',{id:a.id});await command(driver,'split.open',{id:a.id,withId:b.id});
   await waitFor(async()=>(await snapshot()).splitCloseButtons===2,'split panes need their close buttons');
+  // Visiting another tab keeps the split as a group; going back shows it again.
+  {const other=(await snapshot()).state.tabs.find(t=>t.id!==a.id&&t.id!==b.id&&!t.favoriteId);
+  await command(driver,'selectTab',{id:other.id});
+  await waitFor(async()=>{const s=await snapshot();return s.splitIDs.length===2&&s.splitCloseButtons===0&&s.pageFrames.length===1;},'another tab shows alone and keeps the split group');
+  await command(driver,'selectTab',{id:a.id});
+  await waitFor(async()=>{const s=await snapshot();return s.splitCloseButtons===2&&s.pageFrames.length===2;},'going back to a split tab shows the split again');}
   const [left,right]=(await snapshot()).splitIDs,closedURL=(await snapshot()).state.tabs.find(t=>t.id===right).url;
   await command(driver,'splitCloseButton',{index:1});
   await waitFor(async()=>{const s=await snapshot();return s.splitIDs.length===0&&s.splitCloseButtons===0&&!s.state.tabs.some(t=>t.id===right)&&s.state.tabs.some(t=>t.id===left);},'right pane × must close only that tab');

@@ -27,6 +27,9 @@ struct BrowserDownload: Identifiable {
     @Published var dark = true
     @Published var error = ""
     @Published var splitIDs: [String] = []
+    /// The split stays as a group while you visit other tabs (like Arc); it's on
+    /// screen only while one of its two tabs is the current tab.
+    var splitShown: Bool { splitIDs.count == 2 && splitIDs.contains(store.state.activeTabId ?? "") }
     @Published var swipeOffset: CGFloat = 0
     @Published var swipeOutgoing: NSImage?
     @Published var swipeOutgoingOffset: CGFloat = 0
