@@ -4,11 +4,11 @@ import SwiftUI
 @MainActor extension BrowserController {
     func clearCurrentSpaceTabs() {
         guard !model.clearingTabs else { return }
-        let tabs = store.currentTabs.filter { !$0.pinned && $0.favoriteId == nil }
+        // The tab you're on stays open; everything else in Today closes.
+        let tabs = store.currentTabs.filter { !$0.pinned && $0.favoriteId == nil && $0.id != store.state.activeTabId }
         guard !tabs.isEmpty else { return }
         clearingSpaceID = store.state.activeSpaceId
-        // Close the active tab last so lazy/background tabs are never opened just to close them.
-        clearTabQueue = tabs.filter { $0.id != store.state.activeTabId }.map(\.id) + tabs.filter { $0.id == store.state.activeTabId }.map(\.id)
+        clearTabQueue = tabs.map(\.id)
         model.clearingTabs = true; advanceClearingTabs()
     }
     private func advanceClearingTabs() {

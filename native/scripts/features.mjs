@@ -299,8 +299,10 @@ try {
   await send('submit', { input: address+'/clear-a', newTab: true }); const clearA = (await snapshot()).state.activeTabId;
   await send('submit', { input: address+'/clear-b', newTab: true }); const clearB = (await snapshot()).state.activeTabId;
   await send('split.open', { id: clearB, withId: clearA });
+  const current = (await snapshot()).state.activeTabId;
   await send('tabs.clear');
-  await waitFor(async () => { const s = await snapshot(); return !s.clearingTabs && !s.state.tabs.some(t => t.spaceId === 'personal' && !t.pinned && !t.favoriteId); }, 'Clear must finish closing regular tabs');
+  await waitFor(async () => { const s = await snapshot(); return !s.clearingTabs && s.state.tabs.filter(t => t.spaceId === 'personal' && !t.pinned && !t.favoriteId).map(t => t.id).join() === current; }, 'Clear must close every regular tab but the current one');
+  assert.equal((await snapshot()).state.activeTabId, current, 'The current tab stays open and selected');
   s = await snapshot(); assert.ok(s.state.tabs.some(t => t.id === protectedPin)); assert.ok(s.state.tabs.some(t => t.id === protectedFavorite));
   assert.deepEqual(s.state.tabs.filter(t => t.spaceId !== 'personal').map(t => t.id).sort(), otherTabs);
   assert.deepEqual(s.state.favorites, savedFavorites); assert.equal(s.splitIDs.length, 0);

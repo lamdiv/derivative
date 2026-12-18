@@ -339,7 +339,7 @@ struct SidebarView: View {
                 Button { model.send("tabs.clear") } label: {
                     Text(model.clearingTabs ? "Clearing…" : "Clear").font(.system(size: 10, weight: .medium)).padding(.horizontal, 5).padding(.vertical, 4).contentShape(Rectangle())
                 }.buttonStyle(SidebarImmediateButtonStyle()).foregroundStyle(.secondary)
-                    .disabled(model.clearingTabs).accessibilityLabel("Clear tabs in this Space")
+                    .disabled(model.clearingTabs).accessibilityLabel("Clear tabs in this Space, except the current one")
                     .help("Close regular tabs in this Space. Keep favorites and pinned tabs. Reopen with ⇧⌘T.")
             }
         }.padding(.vertical, 2).frame(maxWidth: .infinity, alignment: .leading)
