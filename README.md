@@ -6,7 +6,7 @@
 <p align="center">A little space for a curious internet.</p>
 <p align="center"><strong>A native macOS browser, powered by Chromium.</strong><br />Inspired by the little things that made Arc feel like home.</p>
 <p align="center">
-  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v1.0.3/Derivative-1.0.3-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
+  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v1.0.4/Derivative-1.0.4-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
   Apple Silicon · macOS 14+ · v1.0.0 (8) · Signed &amp; notarized
 </p>
 <p align="center">
@@ -55,7 +55,7 @@ The interface is built with **SwiftUI and AppKit**. Websites run in **Chromium t
 
 ## Get started
 
-**[Download for macOS (.dmg)](https://github.com/lamdiv/derivative/releases/download/v1.0.3/Derivative-1.0.3-macos-arm64.dmg)** for Apple Silicon, macOS 14 or later. Open the DMG and drag **Derivative** to **Applications**. Find the ZIP alternative, SHA-256 checksums, and release notes on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v1.0.3)**.
+**[Download for macOS (.dmg)](https://github.com/lamdiv/derivative/releases/download/v1.0.4/Derivative-1.0.4-macos-arm64.dmg)** for Apple Silicon, macOS 14 or later. Open the DMG and drag **Derivative** to **Applications**. Find the ZIP alternative, SHA-256 checksums, and release notes on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v1.0.4)**.
 
 The current release is **Developer ID signed and notarized by Apple**, with notarization tickets attached to the app and DMG. macOS may still show its normal downloaded-app confirmation. Updates arrive in the app: an **Update** button appears in the sidebar, or choose **Derivative → Check for Updates…**.
 

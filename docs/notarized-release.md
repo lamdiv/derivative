@@ -1,13 +1,12 @@
-# Derivative 1.0.3
+# Derivative 1.0.4
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **History without repeats.** A page is one history entry, even when it changes its address as it loads. One Google search with an AI Overview is now one entry, and old duplicates are cleaned up.
-- **No more tab floods.** A click opens at most one tab, and ads inside a page can't open tabs on their own. Blocked ones show the pop-up notice, where you can allow the site.
-- **The right icons.** Google Docs, Sheets and Slides each show their own icon, and pages whose first icon fails now try the next one.
-- **Find new extensions.** After you add one from the Chrome Web Store, a card points to Site controls, where extensions live, with a one-click Pin to Address Bar.
+- **Saving passwords stays out of your way.** After you sign in, only the Save or Update card appears. The password manager no longer jumps in front of the site.
+- **Clear keeps your current tab.** Clearing Today closes every other tab and leaves the one you're on open.
+- **Smoother split drags.** Dragging a tab no longer pushes the sidebar around, so dropping it to split lands where you aim.
 
 ## Install or update
 
