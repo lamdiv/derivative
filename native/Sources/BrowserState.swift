@@ -159,7 +159,9 @@ struct SavedBrowserState: Codable, Equatable {
         if !tabs.contains(where: { $0.id == activeTabId && $0.spaceId == activeSpaceId }) {
             activeTabId = tabs.filter { $0.spaceId == activeSpaceId }.max(by: { $0.lastActive < $1.lastActive })?.id
         }
-        history = Array(history.filter { Self.webURL($0.url) != nil }.prefix(2000))
+        // One entry per visit key, newest first (also cleans up duplicates saved by older versions).
+        var seenHistory = Set<String>()
+        history = Array(history.filter { Self.webURL($0.url) != nil && seenHistory.insert(Self.historyKey($0.url)).inserted }.prefix(2000))
         closedTabs = closedTabs.map { Array($0.filter { validID($0.id) && spaceIDs.contains($0.spaceId) && Self.webURL($0.url) != nil }.prefix(30)) }
         if let pair = split, pair.count != 2 || !pair.allSatisfy({ id in tabs.contains { $0.id == id } }) { split = nil }
         if let ratio = splitRatio, !ratio.isFinite || ratio < 0.2 || ratio > 0.8 { splitRatio = nil }
@@ -174,6 +176,29 @@ struct SavedBrowserState: Codable, Equatable {
     }
     /// Sign-in, two-step and password-reset steps, and addresses carrying one-time
     /// codes or tokens: useless to revisit and private, so they stay out of history.
+    /// One visit, however the address was dressed up: no #fragment, no tracking
+    /// parameters, and for search pages only the query itself. Google rewrites
+    /// a search's address as the page (and its AI Overview) loads, which used
+    /// to leave several history entries for one search.
+    static func historyKey(_ text: String) -> String {
+        guard var parts = URLComponents(string: text), let rawHost = parts.host?.lowercased() else { return text }
+        let host = rawHost.hasPrefix("www.") ? String(rawHost.dropFirst(4)) : rawHost
+        parts.host = host; parts.fragment = nil; parts.scheme = parts.scheme?.lowercased()
+        if parts.scheme == "http" { parts.scheme = "https" }
+        if parts.path.hasSuffix("/") && parts.path.count > 1 { parts.path.removeLast() }
+        let searchHost = host.hasPrefix("google.") || host == "bing.com" || host == "duckduckgo.com" || host.hasSuffix("search.yahoo.com") || host == "search.brave.com" || host == "ecosia.org" || host == "kagi.com"
+        let isSearch = searchHost && (parts.path == "/search" || parts.path == "" || parts.path == "/")
+        let keep: Set<String> = ["q", "p", "query", "tbm", "udm", "start", "first", "ia"]
+        let tracking: Set<String> = ["fbclid", "gclid", "dclid", "msclkid", "mc_cid", "mc_eid", "igshid", "si", "ref_src", "_ga", "yclid"]
+        var items = (parts.queryItems ?? []).filter { item in
+            let name = item.name.lowercased()
+            if isSearch { return keep.contains(name) }
+            return !name.hasPrefix("utm_") && !tracking.contains(name)
+        }
+        items.sort { $0.name == $1.name ? ($0.value ?? "") < ($1.value ?? "") : $0.name < $1.name }
+        parts.queryItems = items.isEmpty ? nil : items
+        return parts.string ?? text
+    }
     static func isSignInStep(_ text: String) -> Bool {
         guard let parts = URLComponents(string: text), let host = parts.host?.lowercased() else { return false }
         let hosts = ["accounts.google.com", "login.microsoftonline.com", "login.live.com", "appleid.apple.com", "account.apple.com", "idmsa.apple.com"]
@@ -356,7 +381,8 @@ extension SavedBrowserState {
     /// Forget one page from Derivative's history, so it stops showing up as a suggestion.
     func removeHistory(url: String) {
         let count = state.history.count
-        state.history.removeAll { $0.url == url }
+        let key = SavedBrowserState.historyKey(url)
+        state.history.removeAll { SavedBrowserState.historyKey($0.url) == key }
         if state.history.count != count { persist() }
     }
     func remove(_ id: String) {
@@ -407,9 +433,10 @@ extension SavedBrowserState {
             state.tabs[index].url = nextURL
         }
         if !loading && validURL && state.tabs[index].spaceId != privateSpaceID && !SavedBrowserState.isSignInStep(url) {
+            let key = SavedBrowserState.historyKey(url)
             let alreadyLatest = state.history.first?.url == url && state.history.first?.title == title
             if !alreadyLatest {
-                state.history.removeAll { $0.url == url }
+                state.history.removeAll { SavedBrowserState.historyKey($0.url) == key }
                 state.history.insert(BrowserHistory(url: url, title: title, visitedAt: Date().timeIntervalSince1970), at: 0)
                 if state.history.count > 2000 { state.history = Array(state.history.prefix(2000)) }
                 persist()

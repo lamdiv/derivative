@@ -83,6 +83,8 @@ struct BrowserDownload: Identifiable {
     }
     @Published var siteControlsOpen = false
     @Published var extensions: [InstalledExtension] = []
+    /// A Web Store extension just added in this Space: Site controls points it out once.
+    @Published var addedExtension: InstalledExtension?
     @Published var pinnedExtensions: [String] = []
     @Published var extensionPopupID: String?
     /// "pinned" anchors the popup to its address-bar icon, "address" to the address bar.

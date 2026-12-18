@@ -10,6 +10,7 @@ struct InstalledExtension: Identifiable, Equatable {
     let iconPath: String?
     let popup: String?
     let enabled: Bool
+    var fromStore = false   // Installed from the Chrome Web Store (not unpacked).
     var popupURL: String? { popup.map { "chrome-extension://\(id)/\($0.hasPrefix("/") ? String($0.dropFirst()) : $0)" } }
     var icon: NSImage? { iconPath.flatMap { NSImage(contentsOfFile: $0) } }
 }
@@ -43,7 +44,7 @@ enum ExtensionCatalog {
             let name = localized(manifest["name"] as? String ?? id, folder: folder, locale: manifest["default_locale"] as? String)
             let disabled = !((entry["disable_reasons"] as? [Any])?.isEmpty ?? true) || (entry["state"] as? Int) == 0
             found.append(InstalledExtension(id: id, name: name, iconPath: icon(action?["default_icon"], manifest["icons"], folder),
-                                            popup: action?["default_popup"] as? String, enabled: !disabled))
+                                            popup: action?["default_popup"] as? String, enabled: !disabled, fromStore: location == 1))
         }
         return found.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
@@ -157,5 +158,30 @@ struct SiteControlsExtensions: View {
                 }
             }
         }
+    }
+}
+
+/// Shown once, right after an extension is added from the Web Store, pointing
+/// at Site controls, where extensions live, with a one-click pin.
+struct ExtensionAddedCallout: View {
+    @ObservedObject var model: BrowserModel
+    let item: InstalledExtension
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                ExtensionIcon(item: item, size: 28)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("\(item.name) is added").font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                    Text("Find it here in Site controls \(Image(systemName: "slider.horizontal.3")), or pin it next to the address bar.")
+                        .font(.system(size: 11)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack(spacing: 8) {
+                Spacer()
+                Button("Got it") { model.addedExtension = nil }.keyboardShortcut(.cancelAction)
+                Button("Pin to Address Bar") { model.send("extension.pin", id: item.id, ["pinned": "true"]); model.addedExtension = nil }
+                    .keyboardShortcut(.defaultAction)
+            }.controlSize(.small)
+        }.padding(14).frame(width: 290)
     }
 }
