@@ -771,6 +771,37 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   IMPLEMENT_REFCOUNTING(BrowserClient);
 };
 
+// The password page that saves and checks logins in the background must stay
+// out of sight, but CEF shows Chrome-style windows even when asked not to.
+// Find the window that appeared for it and keep it ordered out until the
+// person opens Passwords themselves.
+std::map<std::string, NSArray<NSWindow*>*> windowsBeforePasswords;
+std::map<std::string, __weak NSWindow*> hiddenPasswordWindows;
+void HidePasswordWindow(const std::string& profile, int tries) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30*NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    NSWindow* found = hiddenPasswordWindows[profile];
+    if (!found) {
+      // Chrome-style browser windows are BrowserNativeWidgetWindow; the password page is the one that wasn't there before.
+      NSArray<NSWindow*>* before = windowsBeforePasswords[profile] ?: @[];
+      for (NSWindow* window in NSApp.windows)
+        if ([NSStringFromClass(window.class) isEqualToString:@"BrowserNativeWidgetWindow"] && ![before containsObject:window] && window != devToolsWindow && window.parentWindow == nil) found = window;
+    }
+    if (!found) { if (tries > 0) HidePasswordWindow(profile, tries-1); return; }
+    hiddenPasswordWindows[profile] = found;
+    found.alphaValue = 0; found.ignoresMouseEvents = YES; found.excludedFromWindowsMenu = YES;
+    [found orderOut:nil];
+    // Hand the keyboard back to the browser window if the hidden page took it.
+    if (NSApp.keyWindow == found || NSApp.keyWindow == nil) [host.window makeKeyWindow];
+    // Chromium may show it again as the page loads: check a few more times.
+    if (tries > 0) HidePasswordWindow(profile, std::min(tries-1, 10));
+  });
+}
+void RevealPasswordWindow(const std::string& profile) {
+  NSWindow* window = hiddenPasswordWindows[profile]; if (!window) return;
+  hiddenPasswordWindows.erase(profile);
+  window.alphaValue = 1; window.ignoresMouseEvents = NO; window.excludedFromWindowsMenu = NO;
+  [window makeKeyAndOrderFront:nil];
+}
 // Chromium's password WebUI requires Chrome style. Keep it separate from the
 // Alloy child views and share only the explicitly selected Space's context.
 class PasswordManagerClient final : public CefClient, public CefLifeSpanHandler,
@@ -1482,7 +1513,8 @@ bool OpenPasswords(const char* space, const char* name, bool hidden) {
     NSView* view = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(found->second->GetHost()->GetWindowHandle());
     if (!hidden && !getenv("DERIVATIVE_NATIVE_AUTOMATED")) {
       if (passwordManagerClients.count(profile)) passwordManagerClients.at(profile)->AllowFocus();
-      [view.window makeKeyAndOrderFront:nil];
+      if (hiddenPasswordWindows[profile]) RevealPasswordWindow(profile);
+      else [view.window makeKeyAndOrderFront:nil];
     }
     return true;
   }
@@ -1490,9 +1522,11 @@ bool OpenPasswords(const char* space, const char* name, bool hidden) {
   CefWindowInfo info; info.runtime_style = CEF_RUNTIME_STYLE_CHROME;
   info.hidden = hidden || getenv("DERIVATIVE_NATIVE_AUTOMATED") != nullptr;
   CefBrowserSettings settings;
+  windowsBeforePasswords[profile] = [NSApp.windows copy];
   if (!CefBrowserHost::CreateBrowser(info, new PasswordManagerClient(profile, name, info.hidden), "chrome://password-manager/passwords", settings, nullptr, context)) {
     pendingPasswordManagers.erase(profile); return false;
   }
+  if (hidden) HidePasswordWindow(profile, 60);  // background work only (tests also hide windows the person asked for)
   return true;
 }
 extern "C" bool DerivativeOpenPasswords(const char* space, const char* name) { return OpenPasswords(space, name, false); }
