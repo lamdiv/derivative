@@ -1,15 +1,13 @@
-# Derivative 1.0.2
+# Derivative 1.0.3
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **Split view like Arc.** Press ⌃⇧= (or right-click a tab → Open in Split View) for an empty pane, then pick any open tab or type an address to fill it. Each pane has its own header with back, forward, reload, the address and a close button.
-- **A cleaner peek.** Peek opens as a card with its own header, and buttons beside it to close, keep as a tab, or open in split view.
-- **Developer Tools in the window.** Inspect and ⌥⌘I open DevTools docked beside the page. Dock them right, left or bottom from DevTools' own menu, or pick a separate window under View → Developer Tools Position. Drag the edge to resize.
-- **Fuller tab menu.** Right-click a tab to split it, reload, mute, pin, add to Favorites, move it to another Space or folder, or close other tabs.
-- **Search says "Switch to Tab →"** for tabs you already have open.
-- **Softer look.** The current tab and Favorites drop their outlines for a brighter, raised fill. The Private Space header is simpler.
+- **History without repeats.** A page is one history entry, even when it changes its address as it loads. One Google search with an AI Overview is now one entry, and old duplicates are cleaned up.
+- **No more tab floods.** A click opens at most one tab, and ads inside a page can't open tabs on their own. Blocked ones show the pop-up notice, where you can allow the site.
+- **The right icons.** Google Docs, Sheets and Slides each show their own icon, and pages whose first icon fails now try the next one.
+- **Find new extensions.** After you add one from the Chrome Web Store, a card points to Site controls, where extensions live, with a one-click Pin to Address Bar.
 
 ## Install or update
 
