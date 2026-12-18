@@ -228,16 +228,6 @@ struct SidebarView: View {
                             }.frame(maxWidth: .infinity, alignment: .topLeading).padding(.bottom, 4).contentShape(Rectangle())
                                 .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "pinned", id: model.store.state.activeSpaceId))
                             Divider().opacity(0.25).padding(.vertical, 4)
-                        } else if draggingTab {
-                            // Nothing pinned: a slim target appears only while dragging a tab.
-                            HStack(spacing: 6) { Image(systemName: "pin"); Text("Drop here to pin") }
-                                .font(.system(size: 11, weight: .medium)).foregroundStyle(model.dropTarget == "pinned:"+model.store.state.activeSpaceId ? model.ink : model.ink.opacity(0.55))
-                                .frame(maxWidth: .infinity, minHeight: 34)
-                                .background(RoundedRectangle(cornerRadius: 10).fill(model.accent.opacity(model.dropTarget == "pinned:"+model.store.state.activeSpaceId ? 0.22 : 0.08)))
-                                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(model.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
-                                .contentShape(Rectangle())
-                                .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "pinned", id: model.store.state.activeSpaceId))
-                                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                         }
                         VStack(alignment: .leading, spacing: 5) {
                             groupLabel("Today", pinned: false)
@@ -259,6 +249,18 @@ struct SidebarView: View {
                             if visibleTabs.isEmpty && model.store.active == nil { Text("A little room for something new.").font(.system(size: 11)).foregroundStyle(.secondary).padding(.vertical, 14) }
                         }.frame(maxWidth: .infinity, minHeight: 55, alignment: .topLeading).contentShape(Rectangle())
                             .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "today", id: model.store.state.activeSpaceId))
+                        if pinnedEmpty && draggingTab {
+                            // Nothing pinned: a slim target appears only while dragging a tab. It sits below
+                            // the tabs so nothing above shifts under the pointer as a drag starts.
+                            HStack(spacing: 6) { Image(systemName: "pin"); Text("Drop here to pin") }
+                                .font(.system(size: 11, weight: .medium)).foregroundStyle(model.dropTarget == "pinned:"+model.store.state.activeSpaceId ? model.ink : model.ink.opacity(0.55))
+                                .frame(maxWidth: .infinity, minHeight: 34)
+                                .background(RoundedRectangle(cornerRadius: 10).fill(model.accent.opacity(model.dropTarget == "pinned:"+model.store.state.activeSpaceId ? 0.22 : 0.08)))
+                                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(model.accent.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [4, 3])))
+                                .contentShape(Rectangle())
+                                .onDrop(of: [derivativeDragType], delegate: SidebarDrop(model: model, kind: "pinned", id: model.store.state.activeSpaceId))
+                                .transition(.opacity).padding(.top, 6)
+                        }
                     }
                 }.padding(.bottom, 4)
                     .background(SidebarSpaceCaptureAnchor().allowsHitTesting(false))
