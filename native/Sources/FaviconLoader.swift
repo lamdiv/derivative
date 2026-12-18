@@ -52,22 +52,46 @@ import ImageIO
         return result
     }
     static let updated = Notification.Name("DerivativeFaviconUpdated")
-    /// Accept the icon Chromium loaded for an open page. It replaces our own
-    /// guess only when that is missing or smaller.
+    /// Where an icon belongs, most specific first: the page, its section of
+    /// the site (the first path part, e.g. docs.google.com/document vs
+    /// /spreadsheets, which share a host but not an icon), and the site.
+    private nonisolated static func keys(_ value: String) -> (page: URL, section: URL?, root: URL)? {
+        guard let page = webURL(URL(string: value)), var parts = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return nil }
+        parts.query = nil
+        let segments = parts.path.split(separator: "/")
+        parts.path = "/" + segments.joined(separator: "/")
+        guard let exact = parts.url else { return nil }
+        var section: URL?
+        if let first = segments.first { parts.path = "/" + first; section = parts.url }
+        parts.path = "/"
+        guard let root = parts.url else { return nil }
+        return (exact, section, root)
+    }
+    /// Accept the icon Chromium loaded for an open page. It always becomes the
+    /// icon of that page and its section; for the whole site it replaces our
+    /// own guess only when that is missing or smaller.
     func store(page value: String, png: Data, remember: Bool = true) {
-        guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return }
-        origin.path = "/"; origin.query = nil
-        guard let root = origin.url, let source = CGImageSourceCreateWithData(png as CFData, nil),
+        guard let keys = Self.keys(value), let source = CGImageSourceCreateWithData(png as CFData, nil),
               let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return }
-        let key = root.absoluteString as NSString
-        if let existing = images.object(forKey: key), existing.size.width >= CGFloat(cg.width) { return }
-        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
-        images.setObject(image, forKey: key, cost: cg.width * cg.height * 4); failures.removeObject(forKey: key)
-        NotificationCenter.default.post(name: Self.updated, object: root.absoluteString)
-        if remember, let file = saved(root) {
+        let image = NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height)), cost = cg.width * cg.height * 4
+        var files: [URL] = []
+        for key in [keys.page, keys.section].compactMap({ $0 }) where key != keys.root {
+            images.setObject(image, forKey: key.absoluteString as NSString, cost: cost)
+            // Saved per section only (not per page), so the folder stays small.
+            if key == keys.section, let file = saved(key) { files.append(file) }
+        }
+        let root = keys.root.absoluteString as NSString
+        if images.object(forKey: root).map({ $0.size.width < CGFloat(cg.width) }) ?? true {
+            images.setObject(image, forKey: root, cost: cost); failures.removeObject(forKey: root)
+            if let file = saved(keys.root) { files.append(file) }
+        }
+        NotificationCenter.default.post(name: Self.updated, object: keys.root.absoluteString)
+        if remember, !files.isEmpty {
             Task.detached(priority: .utility) {
-                try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try? png.write(to: file, options: .atomic)
+                for file in files {
+                    try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                    try? png.write(to: file, options: .atomic)
+                }
             }
         }
     }
@@ -82,16 +106,25 @@ import ImageIO
         try? FileManager.default.removeItem(at: directory)
     }
     func cachedImage(for value: String) -> NSImage? {
-        guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return nil }
-        origin.path = "/"; origin.query = nil
-        guard let root = origin.url else { return nil }
-        return images.object(forKey: root.absoluteString as NSString)
+        guard let keys = Self.keys(value) else { return nil }
+        for key in [keys.page, keys.section, keys.root].compactMap({ $0 }) {
+            if let image = images.object(forKey: key.absoluteString as NSString) { return image }
+        }
+        return nil
     }
     func image(for value: String) async -> NSImage? {
-        guard let page = Self.webURL(URL(string: value)), var origin = URLComponents(url: page, resolvingAgainstBaseURL: true) else { return nil }
-        origin.path = "/"; origin.query = nil
-        guard let root = origin.url else { return nil }
-        let key = root.absoluteString
+        guard let keys = Self.keys(value) else { return nil }
+        if let image = cachedImage(for: value) { return image }
+        // The icon this section of the site showed last time (Docs vs Sheets), saved from an earlier visit.
+        if let section = keys.section, let file = saved(section), let image = await Task.detached(priority: .userInitiated, operation: { () -> NSImage? in
+            guard let data = try? Data(contentsOf: file), let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+            return NSImage(cgImage: cg, size: NSSize(width: cg.width, height: cg.height))
+        }).value {
+            images.setObject(image, forKey: section.absoluteString as NSString, cost: Int(image.size.width * image.size.height) * 4)
+            return image
+        }
+        let root = keys.root, key = root.absoluteString
         if let image = images.object(forKey: key as NSString) { return image }
         if let retry = failures.object(forKey: key as NSString), retry.timeIntervalSinceNow > 0 { return nil }
         if let task = pending[key] { return await task.value }

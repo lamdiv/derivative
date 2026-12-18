@@ -36,11 +36,20 @@ import Foundation
         open.store(page: missingBase.appendingPathComponent("visited/page?q=1").absoluteString, png: png)
         let secret = FaviconLoader(); secret.directory = folder
         secret.store(page: "https://private.example/", png: png, remember: false)
-        for _ in 0..<100 where ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
-        precondition((try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.count == 1, "Only the non-private icon is saved")
+        for _ in 0..<100 where ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).count < 2 { try await Task.sleep(nanoseconds: 20_000_000) }
+        // The site's icon and its section's ("/visited"); nothing for the private page.
+        precondition((try? FileManager.default.contentsOfDirectory(atPath: folder.path))?.count == 2, "Only the non-private icon is saved")
         let relaunched = FaviconLoader(); relaunched.directory = folder
         let remembered = await relaunched.image(for: missingBase.appendingPathComponent("elsewhere").absoluteString)
         precondition(remembered != nil, "A saved page icon must load after relaunch")
+        // Docs and Sheets share docs.google.com but not an icon: each page keeps the one Chromium gave it.
+        let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 32, pixelsHigh: 32, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+        let small = rep.representation(using: .png, properties: [:])!
+        let shared = FaviconLoader()
+        shared.store(page: "https://docs.google.com/document/d/abc/edit", png: png, remember: false)
+        shared.store(page: "https://docs.google.com/spreadsheets/d/xyz/edit?gid=0", png: small, remember: false)
+        precondition(shared.cachedImage(for: "https://docs.google.com/document/d/other/edit")?.size.width == 64, "A Docs page must keep the Docs icon")
+        precondition(shared.cachedImage(for: "https://docs.google.com/spreadsheets/d/xyz/edit")?.size.width == 32, "A Sheets page must show the Sheets icon")
         let forgotten = FaviconLoader(); forgotten.directory = folder
         forgotten.clearSaved()
         precondition(!FileManager.default.fileExists(atPath: folder.path), "Clear cache removes saved icons")
