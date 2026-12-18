@@ -286,11 +286,20 @@ void FinishIfClosed() {
     CefPostTask(TID_UI, new QuitTask());
   }
 }
+// Tries the page's declared icons in order until one decodes: some pages list
+// an icon Chromium can't download as an image first, and showed none at all.
 class PageFaviconCallback final : public CefDownloadImageCallback {
  public:
-  PageFaviconCallback(std::string page, bool remember) : page_(std::move(page)), remember_(remember) {}
+  PageFaviconCallback(std::string page, bool remember, CefRefPtr<CefBrowserHost> host = nullptr, std::vector<std::string> rest = {})
+      : page_(std::move(page)), remember_(remember), host_(host), rest_(std::move(rest)) {}
   void OnDownloadImageFinished(const CefString&, int status, CefRefPtr<CefImage> image) override {
-    if (status < 200 || status >= 300 || !image || image->IsEmpty()) return;
+    if (status < 200 || status >= 300 || !image || image->IsEmpty()) {
+      if (host_ && !rest_.empty()) {
+        const std::string next = rest_.front(); std::vector<std::string> later(rest_.begin()+1, rest_.end());
+        host_->DownloadImage(next, true, 64, false, new PageFaviconCallback(page_, remember_, host_, later));
+      }
+      return;
+    }
     int width = 0, height = 0;
     auto png = image->GetAsPNG(2.0f, true, width, height);
     if (!png || !png->GetSize()) return;
@@ -301,6 +310,8 @@ class PageFaviconCallback final : public CefDownloadImageCallback {
  private:
   const std::string page_;
   const bool remember_;
+  CefRefPtr<CefBrowserHost> host_;
+  std::vector<std::string> rest_;
   IMPLEMENT_REFCOUNTING(PageFaviconCallback);
 };
 
@@ -557,16 +568,39 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     return true;
   }
   // Modifier-clicks on ordinary links (⌘, ⇧, ⌘⇧, middle-click) arrive here, not in OnBeforePopup.
+  // Guards against pages that open a tab on every click (pop-under ads):
+  // one new tab per click, the same address never twice in a row, and frames
+  // from another site (usually ads) can't open tabs unless pop-ups are allowed.
+  double lastOpenTime = 0; std::string lastOpenURL; int openBurst = 0;
+  // `burst`: pages opening tabs themselves (window.open, target=_blank), not ⌘/⇧-clicks,
+  // which people do in quick runs on purpose.
+  bool AllowOpen(const std::string& address, int disposition, bool burst) {
+    const double now = CFAbsoluteTimeGetCurrent();
+    const std::string url = address + "#" + std::to_string(disposition);
+    if (url == lastOpenURL && now - lastOpenTime < 0.5) return false;        // the same click reported twice
+    openBurst = now - lastOpenTime < 0.5 ? openBurst + 1 : 1;
+    lastOpenTime = now; lastOpenURL = url;
+    return !burst || openBurst <= 1;                                           // more than one tab from one click
+  }
+  static std::string SiteOf(const std::string& url) {
+    CefURLParts parts; if (!CefParseURL(url, parts)) return "";
+    std::string host = CefString(&parts.host).ToString();
+    // The last two labels are close enough to "same site" here (news.example.com ~ example.com).
+    const size_t dot = host.rfind('.'); if (dot == std::string::npos || dot == 0) return host;
+    const size_t second = host.rfind('.', dot-1);
+    return second == std::string::npos ? host : host.substr(second+1);
+  }
   bool OnOpenURLFromTab(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString& url,
       WindowOpenDisposition disposition, bool user_gesture) override {
     if (!user_gesture || !IsWebsite(url)) return false;
     const int mode = disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_FOREGROUND_TAB ? 0 :
         (disposition == CEF_WOD_NEW_WINDOW || disposition == CEF_WOD_NEW_POPUP) ? 2 : -1;
     if (mode < 0) return false;
+    if (!AllowOpen(url.ToString(), disposition, false)) return true;
     DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(), mode);
     return true;
   }
-  bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, int,
+  bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int,
       const CefString& url, const CefString&, WindowOpenDisposition disposition, bool user_gesture,
       const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
       CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
@@ -581,8 +615,13 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
       else DerivativePopupBlocked(id_.c_str());
       return true;
     }
-    if (IsWebsite(url)) DerivativeOpenPopup(id_.c_str(), url.ToString().c_str(),
-        disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_WINDOW ? 2 : 0);
+    if (IsWebsite(url)) {
+      const std::string target = url.ToString(), page = browser ? browser->GetMainFrame()->GetURL().ToString() : "";
+      const bool allowed = !page.empty() && DerivativeSitePermission(id_.c_str(), page.c_str(), "popups") == 1;
+      if (!allowed && frame && !frame->IsMain() && SiteOf(frame->GetURL().ToString()) != SiteOf(page)) { DerivativePopupBlocked(id_.c_str()); return true; }
+      if (!allowed && !AllowOpen(target, disposition, true)) { DerivativePopupBlocked(id_.c_str()); return true; }
+      DerivativeOpenPopup(id_.c_str(), target.c_str(), disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_WINDOW ? 2 : 0);
+    }
     else External(url);
     return true;
   }
@@ -593,13 +632,16 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     DerivativeLinkHover(id_.c_str(), text.size() > 2048 ? text.substr(0, 2048).c_str() : text.c_str());
   }
   void OnFaviconURLChange(CefRefPtr<CefBrowser> browser, const std::vector<CefString>& icons) override {
-    if (icons.empty() || !IsWebsite(icons.front())) return;
+    std::vector<std::string> usable;
+    for (const auto& icon : icons) if (IsWebsite(icon) && usable.size() < 4) usable.push_back(icon.ToString());
+    if (usable.empty()) return;
     const std::string page = browser->GetMainFrame()->GetURL().ToString();
     if (!IsWebsite(page)) return;
     // Icons from private Spaces stay in memory only.
     auto found = pages.find(id_);
     const bool remember = found == pages.end() || found->second.space != "private";
-    browser->GetHost()->DownloadImage(icons.front(), true, 64, false, new PageFaviconCallback(page, remember));
+    const std::string first = usable.front(); usable.erase(usable.begin());
+    browser->GetHost()->DownloadImage(first, true, 64, false, new PageFaviconCallback(page, remember, browser->GetHost(), usable));
   }
   void OnTitleChange(CefRefPtr<CefBrowser>, const CefString& title) override {
     auto found = pages.find(id_); if (found == pages.end()) return;

@@ -70,6 +70,14 @@ try{
   await work.evaluate(url=>{window.open(url);return true;},address+'/popup',true);const popup=await page('/popup');
   assert.match(await popup.evaluate(()=>document.cookie),/profile=work/,'Popup tab must use its opener’s profile');
   assert.equal((await snapshot()).state.activeSpaceId,'work');
+  // A page that opens several tabs from one click (pop-under ads) gets only the first.
+  await new Promise(r=>setTimeout(r,1200));const beforeBurst=(await snapshot()).state.tabs.length;
+  await work.evaluate(base=>{window.open(base+'/burst-a');window.open(base+'/burst-b');window.open(base+'/burst-c');return true;},address,true);
+  await new Promise(r=>setTimeout(r,1000));
+  assert.equal((await snapshot()).state.tabs.length,beforeBurst+1,'One click must open at most one tab');
+  // Leave the pop-up tab selected and close the burst tab, as the restart checks below expect.
+  {const s=await snapshot();const burst=s.state.tabs.find(t=>t.url.includes('/burst-'));await command(driver,'closeTab',{id:burst.id});
+   await command(driver,'selectTab',{id:s.state.tabs.find(t=>t.url===address+'/popup').id});}
   await quit();
   const saved=JSON.parse(await readFile(join(profile,'native-state.json'),'utf8'));assert.equal(saved.tabs.length,4,'Quit must preserve session metadata');
   await launch();const restored=await page('/popup');

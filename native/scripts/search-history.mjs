@@ -18,6 +18,12 @@ const history = [
   visit('https://example.com/forget-beta', 'Forget beta', 2),
   visit('https://example.com/forget-alpha', 'Forget alpha', 1),
   visit('https://example.com/keep-gamma', 'Keep gamma', 1),
+  // One Google search whose address Google rewrote while loading (and its AI Overview), plus a tracked link.
+  visit('https://www.google.com/search?q=derivative+browser&sca_esv=1&ei=abc', 'derivative browser - Google Search', 5),
+  visit('https://www.google.com/search?q=derivative+browser&sca_esv=2&ved=xyz&mstk=1#fpstate=ive', 'derivative browser - Google Search', 4),
+  visit('https://google.com/search?q=derivative+browser&oq=deriv&gs_lp=e', 'derivative browser - Google Search', 3),
+  visit('https://news.example.org/story?utm_source=x', 'Story', 2),
+  visit('https://news.example.org/story#comments', 'Story', 1),
 ];
 await writeFile(join(profile, 'native-state.json'), JSON.stringify({ version: 1,
   spaces: [{ id: 'personal', name: 'Personal', icon: 'camera.macro', color: 'lavender' }],
@@ -36,6 +42,11 @@ try {
   stage = 'suggestions';
   await send('search'); await send('searchQuery', { query: 'forget' });
   await waitFor(async () => historyRows(await snapshot()).length === 2, 'history suggestions did not appear');
+  {
+    const urls = (await snapshot()).state.history.map(h => h.url);
+    assert.equal(urls.filter(u => u.includes('google.com/search')).length, 1, 'one Google search must be one history entry, whatever its address');
+    assert.equal(urls.filter(u => u.includes('news.example.org/story')).length, 1, 'tracking parameters and #fragments must not make extra history entries');
+  }
   assert.equal((await snapshot()).searchResults[0].kind, 'search', 'Enter searches for typed words first');
   {const site=await snapshot('exam');assert.equal(site.suggestions[0].url.includes('example.com'),true,'a site that starts with the text comes first');assert.equal(site.suggestions[1].kind,'search');}
   {const words=await snapshot('forget alpha');assert.equal(words.suggestions[0].kind,'search','words with spaces search first');}

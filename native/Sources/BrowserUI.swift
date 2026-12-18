@@ -46,6 +46,7 @@ import QuartzCore
     var hideWork: DispatchWorkItem?
     private var extensionTimer: Timer?
     private var extensionStamp = ""
+    private var extensionSpace: String?   // The Space whose extensions were last read.
     /// Chromium installs extensions from its own store window, so watch the
     /// Space profile (a cheap file-date check) and refresh when it changes.
     func startExtensionWatch() {
@@ -58,6 +59,12 @@ import QuartzCore
         guard stamp != extensionStamp else { return }
         extensionStamp = stamp
         let items = ExtensionCatalog.load(space)
+        // A new Web Store extension in the same Space (not a Space switch or launch): show where it went.
+        if extensionSpace == space, let added = items.first(where: { item in item.fromStore && item.enabled && !model.extensions.contains { $0.id == item.id } }) {
+            model.addedExtension = added; model.siteControlsOpen = false
+        }
+        extensionSpace = space
+        if let shown = model.addedExtension, !items.contains(where: { $0.id == shown.id }) { model.addedExtension = nil }
         if model.extensions != items { model.extensions = items }
         let pinned = ExtensionCatalog.pinned(space).filter { id in items.contains { $0.id == id } }
         if model.pinnedExtensions != pinned { model.pinnedExtensions = pinned }

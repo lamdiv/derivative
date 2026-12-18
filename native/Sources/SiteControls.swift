@@ -30,6 +30,11 @@ struct SidebarAddressBar: View {
             }.popover(isPresented: $model.siteControlsOpen, arrowEdge: .trailing) {
                 SiteControlsPanel(model: model)
             }
+            .background {
+                Color.clear.popover(isPresented: Binding(get: { model.addedExtension != nil && !model.siteControlsOpen }, set: { if !$0 { model.addedExtension = nil } }), arrowEdge: .trailing) {
+                    if let item = model.addedExtension { ExtensionAddedCallout(model: model, item: item) }
+                }
+            }
         }.padding(.trailing, 5).derivativeGlass(model, radius: 12, kind: .control)
             .popover(isPresented: Binding(get: { model.extensionPopupID != nil && model.extensionPopupAnchor == "address" },
                                           set: { if !$0 { model.send("extension.close") } }), arrowEdge: .trailing) {
