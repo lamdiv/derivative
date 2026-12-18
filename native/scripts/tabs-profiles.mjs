@@ -70,8 +70,13 @@ try{
   await work.evaluate(url=>{window.open(url);return true;},address+'/popup',true);const popup=await page('/popup');
   assert.match(await popup.evaluate(()=>document.cookie),/profile=work/,'Popup tab must use its opener’s profile');
   assert.equal((await snapshot()).state.activeSpaceId,'work');
+  // A page that opens several tabs from one click (pop-under ads) gets only the first.
+  await new Promise(r=>setTimeout(r,1200));const beforeBurst=(await snapshot()).state.tabs.length;
+  await work.evaluate(base=>{window.open(base+'/burst-a');window.open(base+'/burst-b');window.open(base+'/burst-c');return true;},address,true);
+  await new Promise(r=>setTimeout(r,1000));
+  assert.equal((await snapshot()).state.tabs.length,beforeBurst+1,'One click must open at most one tab');
   await quit();
-  const saved=JSON.parse(await readFile(join(profile,'native-state.json'),'utf8'));assert.equal(saved.tabs.length,4,'Quit must preserve session metadata');
+  const saved=JSON.parse(await readFile(join(profile,'native-state.json'),'utf8'));assert.equal(saved.tabs.length,5,'Quit must preserve session metadata');
   await launch();const restored=await page('/popup');
   assert.equal((await snapshot()).loadedPages,1,'Restart should load only the selected tab');
   assert.match(await restored.evaluate(()=>document.cookie),/profile=work/);assert.equal(await restored.evaluate(()=>localStorage.getItem('profile')),'work');
