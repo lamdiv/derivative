@@ -61,7 +61,12 @@ func nativeSuggestions(_ query: String, state: SavedBrowserState) -> [SearchSugg
     if !q.isEmpty, let url = SavedBrowserState.resolve(q, engine: state.preferences.searchEngine) {
         let isInternal = url.scheme?.lowercased() == "derivative"
         let web = isInternal || (!q.contains(where: \.isWhitespace) && (q.contains(".") || q.hasPrefix("http") || q.hasPrefix("localhost")))
-        if web && !results.contains(where: { $0.url == url.absoluteString }) {
+        var typedAddress = false
+        if web, let known = results.firstIndex(where: { $0.url == url.absoluteString }) {
+            // The typed address is already an open tab or a past page: that row goes first,
+            // so Enter opens it instead of searching for the address.
+            results.insert(results.remove(at: known), at: 0); typedAddress = true
+        } else if web {
             let title = isInternal ? url.absoluteString : (url.host ?? q)
             let detail = (isInternal ? "Open browser page · " : "Open website · ") + url.absoluteString
             results.insert(SearchSuggestion(id: "url", title: title, detail: detail, url: url.absoluteString, kind: "url", loadsIcon: !isInternal), at: 0)
@@ -88,7 +93,7 @@ func nativeSuggestions(_ query: String, state: SavedBrowserState) -> [SearchSugg
         // Enter should search for what was typed, as in Arc and Chrome: the search
         // row comes right after a typed address or a matching command. A tab or
         // page whose site starts with the text ("yout" → youtube.com) goes first.
-        var lead = results.prefix(while: { $0.kind == "url" || ($0.kind == "command" && commandFirst) }).count
+        var lead = typedAddress ? 1 : results.prefix(while: { $0.kind == "url" || ($0.kind == "command" && commandFirst) }).count
         let needle = q.lowercased()
         if lead == 0, !needle.contains(where: \.isWhitespace),
            let site = results.firstIndex(where: { ["tab", "history"].contains($0.kind) && siteStarts($0.url, needle) }) {

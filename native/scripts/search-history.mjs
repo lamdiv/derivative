@@ -49,6 +49,8 @@ try {
   }
   assert.equal((await snapshot()).searchResults[0].kind, 'search', 'Enter searches for typed words first');
   {const site=await snapshot('exam');assert.equal(site.suggestions[0].url.includes('example.com'),true,'a site that starts with the text comes first');assert.equal(site.suggestions[1].kind,'search');}
+  for (const typed of ['https://example.com/keep-gamma', 'example.com/keep-gamma']) {const known=await snapshot(typed);assert.equal(known.suggestions[0].url,'https://example.com/keep-gamma','a typed address already in history opens it, not a search: '+typed);assert.equal(known.suggestions[1].kind,'search');}
+  {const fresh=await snapshot('https://edgeframe.live/offer');assert.equal(fresh.suggestions[0].kind,'url','a new address with any domain ending opens it');}
   {const words=await snapshot('forget alpha');assert.equal(words.suggestions[0].kind,'search','words with spaces search first');}
 
   stage = 'shift-delete without picking a row';
