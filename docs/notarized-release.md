@@ -1,10 +1,10 @@
-# Derivative 1.0.5
+# Derivative 1.0.6
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **Clear twice for a clean slate.** Clear keeps the tab you're on. Press it again when that's the only tab left, and it closes too.
+- **Typed addresses open.** Typing or pasting the address of a page you've visited before now opens it, instead of searching Google for the address.
 
 ## Install or update
 
