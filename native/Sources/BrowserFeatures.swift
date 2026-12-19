@@ -4,8 +4,11 @@ import SwiftUI
 @MainActor extension BrowserController {
     func clearCurrentSpaceTabs() {
         guard !model.clearingTabs else { return }
-        // The tab you're on stays open; everything else in Today closes.
-        let tabs = store.currentTabs.filter { !$0.pinned && $0.favoriteId == nil && $0.id != store.state.activeTabId }
+        // The tab you're on stays open; everything else in Today closes. Clearing again,
+        // when the current tab is all that's left, closes it too.
+        let regular = store.currentTabs.filter { !$0.pinned && $0.favoriteId == nil }
+        let others = regular.filter { $0.id != store.state.activeTabId }
+        let tabs = others.isEmpty ? regular : others
         guard !tabs.isEmpty else { return }
         clearingSpaceID = store.state.activeSpaceId
         clearTabQueue = tabs.map(\.id)

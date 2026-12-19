@@ -308,6 +308,9 @@ try {
   assert.deepEqual(s.state.favorites, savedFavorites); assert.equal(s.splitIDs.length, 0);
   await send('reopen'); await waitFor(async () => (await snapshot()).state.tabs.some(t => t.url === address+'/clear-a'), 'Cleared tabs can be reopened');
   await send('tabs.clear'); await waitFor(async () => !(await snapshot()).clearingTabs, 'Repeated clear finishes');
+  const regular = async () => (await snapshot()).state.tabs.filter(t => t.spaceId === 'personal' && !t.pinned && !t.favoriteId);
+  assert.equal((await regular()).length, 1, 'The current tab survives the first clear');
+  await send('tabs.clear'); await waitFor(async () => !(await snapshot()).clearingTabs && (await regular()).length === 0, 'Clearing again closes the current tab too');
   await send('tabs.clear'); assert.equal((await snapshot()).clearingTabs, false, 'Clearing an empty list is a no-op');
   stage = 'quit';
   const exited = new Promise((resolve, reject) => { const timer = setTimeout(() => reject(new Error('Quit failed: '+logs)), 10000); app.once('exit', () => { clearTimeout(timer); resolve(); }); });
