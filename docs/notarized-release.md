@@ -1,12 +1,10 @@
-# Derivative 1.0.4
+# Derivative 1.0.5
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **Saving passwords stays out of your way.** After you sign in, only the Save or Update card appears. The password manager no longer jumps in front of the site.
-- **Clear keeps your current tab.** Clearing Today closes every other tab and leaves the one you're on open.
-- **Smoother split drags.** Dragging a tab no longer pushes the sidebar around, so dropping it to split lands where you aim.
+- **Clear twice for a clean slate.** Clear keeps the tab you're on. Press it again when that's the only tab left, and it closes too.
 
 ## Install or update
 
