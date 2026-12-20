@@ -6,6 +6,7 @@ Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 - **Buttons inside embedded tools work again.** Clicking a button that opens a new tab from inside an embedded page, like MyMathLab's Improve score, opens it again. Each click still opens at most one tab.
 - **Cleaner peek.** The page in a peek no longer shows rounded corners under its top bar.
+- **Steadier quitting.** Fixed a crash when quitting after Derivative saved or checked a password.
 
 ## Install or update
 
