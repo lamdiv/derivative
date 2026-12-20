@@ -9,8 +9,13 @@ import assert from 'node:assert/strict';
 import { NativeTarget } from './target.mjs';
 import { command, waitFor } from './driver.mjs';
 
-const server=createServer((req,res)=>{res.setHeader('content-type','text/html');res.end(`<!doctype html><title>Perm ${req.url}</title><h1>${req.url}</h1>`);});
-await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const server=createServer((req,res)=>{res.setHeader('content-type','text/html');
+  // An embedded page from another site (localhost vs 127.0.0.1), like a course tool inside an LMS.
+  if(req.url==='/frame')return res.end(`<!doctype html><title>Frame</title><iframe src="http://localhost:${server.address().port}/inner" style="position:absolute;left:0;top:0;width:400px;height:200px;border:0"></iframe>`);
+  if(req.url==='/inner')return res.end(`<!doctype html><button style="position:absolute;left:0;top:0;width:300px;height:100px" onclick="window.open('http://localhost:${server.address().port}/improve')">Improve score</button>`);
+  res.end(`<!doctype html><title>Perm ${req.url}</title><h1>${req.url}</h1>`);});
+// Both stacks, so the embedded page's localhost reaches it too.
+await new Promise(r=>server.listen(0,r));
 const address=`http://127.0.0.1:${server.address().port}`;
 const profile=await mkdtemp(join(tmpdir(),'derivative-perms-'));
 const driver=join(profile,'test-driver');
@@ -44,6 +49,15 @@ try{
   await target.evaluate(()=>{window.open('/popup2');});
   await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===address+'/popup2'),'allowed pop-up did not open');
   await command(driver,'site.permissions.reset',{});
+  // A click on a button inside an embedded page from another site opens its tab.
+  await new Promise(r=>setTimeout(r,5500));
+  await target.send('Page.navigate',{url:address+'/frame'});
+  await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===address+'/frame'&&!t.loading),'frame page');
+  // The embedded page runs in its own process: click its button there (a real user gesture).
+  let inner;await waitFor(async()=>{const list=await fetch(`http://127.0.0.1:${port}/json/list`).then(r=>r.json());inner=list.find(p=>p.url.endsWith('/inner'));return !!inner;},'embedded page');
+  const frame=new NativeTarget(inner.webSocketDebuggerUrl);await frame.ready;
+  try{await frame.evaluate(()=>{document.querySelector('button').click();},undefined,true);}finally{frame.close();}
+  await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url.endsWith('/improve')),'a click inside an embedded page from another site must open its tab');
   assert.equal(Object.keys((await snapshot()).state.sitePermissions??{}).length,0,'reset clears the site');
   console.log('PASS: per-site permissions are remembered, changeable, saved per Space, control pop-ups, and reset.');
 }catch(error){console.error(logs.slice(-2000));throw error;}
