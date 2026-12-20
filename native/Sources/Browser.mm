@@ -618,7 +618,9 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     if (IsWebsite(url)) {
       const std::string target = url.ToString(), page = browser ? browser->GetMainFrame()->GetURL().ToString() : "";
       const bool allowed = !page.empty() && DerivativeSitePermission(id_.c_str(), page.c_str(), "popups") == 1;
-      if (!allowed && frame && !frame->IsMain() && SiteOf(frame->GetURL().ToString()) != SiteOf(page)) { DerivativePopupBlocked(id_.c_str()); return true; }
+      // A click inside an embedded page from another site (course tools, sign-in
+      // and payment frames) may open a tab, as in Chrome; the burst limit below
+      // still stops a click from opening a flood of them.
       if (!allowed && !AllowOpen(target, disposition, true)) { DerivativePopupBlocked(id_.c_str()); return true; }
       DerivativeOpenPopup(id_.c_str(), target.c_str(), disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_WINDOW ? 2 : 0);
     }
