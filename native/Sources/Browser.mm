@@ -1244,7 +1244,10 @@ extern "C" void DerivativeLayoutPages() {
       if (host.subviews.lastObject != page.view) [host addSubview:page.view positioned:NSWindowAbove relativeTo:nil];
       // The card's own header (PeekHeader in Peek.swift) is its rounded top; the page rounds only the bottom.
       page.view.wantsLayer = YES; page.view.layer.cornerRadius = 12; page.view.layer.masksToBounds = YES;
-      page.view.layer.maskedCorners = page.view.layer.geometryFlipped ? (kCALayerMinXMaxYCorner|kCALayerMaxXMaxYCorner) : (kCALayerMinXMinYCorner|kCALayerMaxXMinYCorner);
+      // geometryFlipped is relative to the superlayer (the flipped page area flips
+      // its children too), so work out which way y points on screen.
+      bool down = false; for (CALayer* layer = page.view.layer; layer; layer = layer.superlayer) down ^= layer.geometryFlipped;
+      page.view.layer.maskedCorners = down ? (kCALayerMinXMaxYCorner|kCALayerMaxXMaxYCorner) : (kCALayerMinXMinYCorner|kCALayerMaxXMinYCorner);
       if (!NSEqualRects(page.view.frame, peekFrame)) page.view.frame = peekFrame;
       page.view.autoresizingMask = NSViewNotSizable;
       if (!page.peekShown) {
