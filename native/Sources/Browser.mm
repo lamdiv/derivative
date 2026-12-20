@@ -779,7 +779,8 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
 // person opens Passwords themselves.
 std::map<std::string, NSArray<NSWindow*>*> windowsBeforePasswords;
 std::map<std::string, __weak NSWindow*> hiddenPasswordWindows;
-void HidePasswordWindow(const std::string& profile, int tries) {
+// By value: the block below runs later, after the caller's string is gone.
+void HidePasswordWindow(std::string profile, int tries) {
   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30*NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
     NSWindow* found = hiddenPasswordWindows[profile];
     if (!found) {
