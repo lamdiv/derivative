@@ -6,8 +6,8 @@
 <p align="center"><strong>A new home for Arc fans.</strong></p>
 <p align="center">The sidebar, Spaces, favorites and little touches you loved about Arc,<br />in a native Mac browser powered by Chromium. Free, and still growing.</p>
 <p align="center">
-  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v1.0.7/Derivative-1.0.7-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
-  Version 1.0.7 · Apple Silicon · macOS 14+ · Signed &amp; notarized
+  <strong><a href="https://github.com/lamdiv/derivative/releases/download/v1.0.8/Derivative-1.0.8-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
+  Version 1.0.8 · Apple Silicon · macOS 14+ · Signed &amp; notarized
 </p>
 <p align="center">
   <a href="#coming-from-arc">Coming from Arc</a> ·
@@ -50,11 +50,11 @@ Not here yet: Boosts, Easels, Notes, Little Arc windows and sync between Macs.
 
 ## Get started
 
-1. **[Download Derivative 1.0.7 (.dmg)](https://github.com/lamdiv/derivative/releases/download/v1.0.7/Derivative-1.0.7-macos-arm64.dmg)** for Apple Silicon Macs on macOS 14 or later.
+1. **[Download Derivative 1.0.8 (.dmg)](https://github.com/lamdiv/derivative/releases/download/v1.0.8/Derivative-1.0.8-macos-arm64.dmg)** for Apple Silicon Macs on macOS 14 or later.
 2. Open the DMG and drag **Derivative** to **Applications**.
 3. Bring your bookmarks and history over from **Settings → Import**: straight from Arc, Chrome, Brave or Edge, or from a bookmarks file exported by Safari or Firefox.
 
-The app is Developer ID signed and notarized by Apple. Updates arrive inside the app: an **Update** button appears in the sidebar, or choose **Derivative → Check for Updates…**. The ZIP, checksums and release notes are on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v1.0.7)**.
+The app is Developer ID signed and notarized by Apple. Updates arrive inside the app: an **Update** button appears in the sidebar, or choose **Derivative → Check for Updates…**. The ZIP, checksums and release notes are on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v1.0.8)**.
 
 ## What's inside
 
