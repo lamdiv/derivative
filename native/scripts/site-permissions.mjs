@@ -11,6 +11,9 @@ import { command, waitFor } from './driver.mjs';
 
 const server=createServer((req,res)=>{res.setHeader('content-type','text/html');
   // An embedded page from another site (localhost vs 127.0.0.1), like a course tool inside an LMS.
+  // A call page opens its call window with window.open(url, name, features) and talks to it.
+  if(req.url==='/caller')return res.end(`<!doctype html><title>Caller</title><button style="position:absolute;left:0;top:0;width:300px;height:100px" onclick="window.callWindow=window.open('/call','call','width=480,height=360')">Call</button><script>addEventListener('message',e=>{window.answer=e.data})</script>`);
+  if(req.url==='/call')return res.end(`<!doctype html><title>Call</title><script>window.opener&&window.opener.postMessage('connected','*')</script>`);
   if(req.url==='/frame')return res.end(`<!doctype html><title>Frame</title><iframe src="http://localhost:${server.address().port}/inner" style="position:absolute;left:0;top:0;width:400px;height:200px;border:0"></iframe>`);
   if(req.url==='/inner')return res.end(`<!doctype html><button style="position:absolute;left:0;top:0;width:300px;height:100px" onclick="window.open('http://localhost:${server.address().port}/improve')">Improve score</button>`);
   res.end(`<!doctype html><title>Perm ${req.url}</title><h1>${req.url}</h1>`);});
@@ -59,6 +62,16 @@ try{
   try{await frame.evaluate(()=>{document.querySelector('button').click();},undefined,true);}finally{frame.close();}
   await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url.endsWith('/improve')),'a click inside an embedded page from another site must open its tab');
   assert.equal(Object.keys((await snapshot()).state.sitePermissions??{}).length,0,'reset clears the site');
-  console.log('PASS: per-site permissions are remembered, changeable, saved per Space, control pop-ups, and reset.');
+  // The call window opens as a tab that stays linked to its page.
+  await new Promise(r=>setTimeout(r,5500));
+  await target.send('Page.navigate',{url:address+'/caller'});
+  await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===address+'/caller'&&!t.loading),'caller page');
+  await target.evaluate(()=>{document.querySelector('button').click();},undefined,true);
+  await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===address+'/call'),'the call window must open as a tab');
+  await waitFor(async()=>(await target.evaluate(()=>window.answer))==='connected','the call window must be able to talk to the page that opened it');
+  assert.equal(await target.evaluate(()=>!!window.callWindow&&!window.callWindow.closed),true,'window.open must return the call window');
+  await target.evaluate(()=>window.callWindow.close());
+  await waitFor(async()=>!(await snapshot()).state.tabs.some(t=>t.url===address+'/call'),'closing the call window closes its tab');
+  console.log('PASS: per-site permissions are remembered, changeable, saved per Space, control pop-ups, keep call windows linked, and reset.');
 }catch(error){console.error(logs.slice(-2000));throw error;}
 finally{target?.close();const exited=new Promise(r=>app.once('exit',r));app.kill();await exited;server.close();await rm(profile,{recursive:true,force:true,maxRetries:5});}

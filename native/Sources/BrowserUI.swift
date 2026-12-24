@@ -728,6 +728,13 @@ import QuartzCore
         controller.store.open(String(cString: url), spaceId: tab.spaceId); controller.showActive()
     }
 }
+/// A window the page opened for real (a call or sign-in window): Chromium already
+/// created its page under `id`, so the tab only has to be added and shown.
+@_cdecl("DerivativeAdoptPopup") @MainActor func adoptPopup(_ opener: UnsafePointer<CChar>, _ id: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>) {
+    guard let controller = currentController else { return }
+    let space = controller.store.state.tabs.first(where: { $0.id == String(cString: opener) })?.spaceId
+    controller.store.open(String(cString: url), spaceId: space, id: String(cString: id)); controller.showActive()
+}
 @_cdecl("DerivativeExtensionPopupClosed") @MainActor func extensionPopupClosed() {
     if let model = currentController?.model, model.extensionPopupAnchor == "window" { model.extensionPopupID = nil }
 }

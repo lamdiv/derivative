@@ -119,7 +119,7 @@ def main():
         (contents / directory).mkdir(parents=True, exist_ok=True)
     run('xcrun', 'swiftc', '-target', target, BUILD / 'Browser.o', BUILD / 'BrowserUI.o', wrapper,
         '-F', sparkle, '-framework', 'Sparkle', '-Xlinker', '-rpath', '-Xlinker', '@executable_path/../Frameworks',
-        '-framework', 'AppKit', '-framework', 'SwiftUI', '-framework', 'IOSurface', '-framework', 'Security', '-lc++',
+        '-framework', 'AppKit', '-framework', 'SwiftUI', '-framework', 'IOSurface', '-framework', 'Security', '-framework', 'AVFoundation', '-lc++',
         '-Xlinker', '-ObjC', '-o', contents / 'MacOS/Derivative')
     run('xcrun', 'clang++', *common, sources / 'Helper.cc', wrapper, '-framework', 'AppKit', '-framework', 'IOSurface', '-o', BUILD / 'Helper')
     framework = 'Chromium Embedded Framework.framework'

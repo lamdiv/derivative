@@ -3,6 +3,7 @@
 // macOS event-loop setup adapts cefsimple under ../ThirdParty/CEF-LICENSE.txt.
 #import <AppKit/AppKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <AVFoundation/AVFoundation.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #include <map>
 #include <algorithm>
@@ -317,6 +318,42 @@ class PageFaviconCallback final : public CefDownloadImageCallback {
 
 void OfferPassword(const std::string& page, const std::string& space, LoginCandidate login);
 void CredentialChecked(const std::string& space, const CredentialJob& job, const std::string& status, int id);
+// macOS keeps its own switch for each app's camera, microphone and screen access.
+// A site can only get them when that switch is on, so check it at the moment a
+// site asks (a call is starting) and say how to turn it on when it's off.
+void ShowSystemAccessNote(NSString* what, NSString* pane) {
+  if (!host.window || host.window.attachedSheet) return;
+  NSAlert* alert = [[NSAlert alloc] init];
+  alert.messageText = [NSString stringWithFormat:@"Turn on %@ for Derivative", what];
+  alert.informativeText = [NSString stringWithFormat:@"This site wants to use your %@, but macOS has it turned off for Derivative. Turn on Derivative in System Settings → Privacy & Security → %@, then try again.", what, [what capitalizedString]];
+  [alert addButtonWithTitle:@"Open System Settings"]; [alert addButtonWithTitle:@"Not Now"];
+  [alert beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) {
+    if (response == NSAlertFirstButtonReturn)
+      [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:[@"x-apple.systempreferences:com.apple.preference.security?" stringByAppendingString:pane]]];
+  }];
+}
+// Calls done(true) once macOS allows every device asked for, starting at
+// types[index]. A first-time request shows macOS's own prompt; one turned off
+// earlier shows the note above.
+void EnsureSystemMediaAccess(NSArray<AVMediaType>* types, NSUInteger index, void (^done)(bool)) {
+  if (index >= types.count) { done(true); return; }
+  AVMediaType type = types[index];
+  NSString* what = [type isEqualToString:AVMediaTypeVideo] ? @"camera" : @"microphone";
+  NSString* pane = [type isEqualToString:AVMediaTypeVideo] ? @"Privacy_Camera" : @"Privacy_Microphone";
+  switch ([AVCaptureDevice authorizationStatusForMediaType:type]) {
+    case AVAuthorizationStatusAuthorized: EnsureSystemMediaAccess(types, index + 1, done); return;
+    case AVAuthorizationStatusNotDetermined: {
+      [AVCaptureDevice requestAccessForMediaType:type completionHandler:^(BOOL granted) {
+        dispatch_async(dispatch_get_main_queue(), ^{
+          if (granted) EnsureSystemMediaAccess(types, index + 1, done);
+          else { ShowSystemAccessNote(what, pane); done(false); }
+        });
+      }];
+      return;
+    }
+    default: ShowSystemAccessNote(what, pane); done(false);
+  }
+}
 class BrowserClient final : public CefClient, public WebContextMenus, public CefLifeSpanHandler,
     public CefDisplayHandler, public CefLoadHandler, public CefKeyboardHandler,
     public CefRequestHandler, public CefDownloadHandler, public CefJSDialogHandler, public CefFocusHandler, public CefPermissionHandler,
@@ -455,17 +492,46 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     const std::string site = origin.ToString();
     for (const auto& kind : kinds) DerivativeRememberSitePermission(id_.c_str(), site.c_str(), kind.c_str(), allow);
   }
-  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, const CefString& origin, uint32_t permissions, CefRefPtr<CefMediaAccessCallback> callback) override {
-    const uint32_t supported = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
-    if (!IsWebsite(origin) || (permissions & ~supported)) { callback->Cancel(); return true; }
+  bool OnRequestMediaAccessPermission(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString& origin, uint32_t permissions, CefRefPtr<CefMediaAccessCallback> callback) override {
+    const uint32_t devices = CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE;
+    const uint32_t screen = CEF_MEDIA_PERMISSION_DESKTOP_AUDIO_CAPTURE | CEF_MEDIA_PERMISSION_DESKTOP_VIDEO_CAPTURE;
+    if (!IsWebsite(origin) || (permissions & ~(devices | screen))) { callback->Cancel(); return true; }
+    if (permissions & screen) { ShareScreen(origin, permissions, callback); return true; }
+    AskForDevices(origin, permissions, callback);
+    return true;
+  }
+  // Once the site may use them, macOS must allow Derivative to as well (a call is starting).
+  static void GrantDevices(uint32_t permissions, CefRefPtr<CefMediaAccessCallback> callback) {
+    NSMutableArray<AVMediaType>* types = [NSMutableArray array];
+    if (permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) [types addObject:AVMediaTypeVideo];
+    if (permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) [types addObject:AVMediaTypeAudio];
+    EnsureSystemMediaAccess(types, 0, ^(bool ok) { callback->Continue(ok ? permissions : 0); });
+  }
+  // Screen sharing is asked every time, as in Chrome; macOS's Screen Recording
+  // switch has to be on for Derivative too.
+  void ShareScreen(const CefString& origin, uint32_t permissions, CefRefPtr<CefMediaAccessCallback> callback) {
+    if (!CGPreflightScreenCaptureAccess()) {
+      CGRequestScreenCaptureAccess();
+      ShowSystemAccessNote(@"screen recording", @"Privacy_ScreenCapture");
+      callback->Continue(0); return;
+    }
+    if (host.window.attachedSheet || !Visible(id_)) { callback->Cancel(); return; }
+    NSAlert* alert = [[NSAlert alloc] init]; alert.messageText = @"Share your screen?";
+    alert.informativeText = [NSString stringWithFormat:@"%s wants to see your screen. It can see everything on it until you stop sharing.", origin.ToString().c_str()];
+    [alert addButtonWithTitle:@"Don't Allow"]; [alert addButtonWithTitle:@"Share Screen"];
+    [alert beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) {
+      callback->Continue(response == NSAlertSecondButtonReturn ? permissions : 0);
+    }];
+  }
+  void AskForDevices(const CefString& origin, uint32_t permissions, CefRefPtr<CefMediaAccessCallback> callback) {
     std::vector<std::string> kinds;
     if (permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) kinds.push_back("camera");
     if (permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) kinds.push_back("microphone");
     const Ask ask = Check(origin, kinds);
-    if (ask.blocked) { callback->Continue(0); return true; }
-    if (ask.allAllowed) { callback->Continue(permissions); return true; }
+    if (ask.blocked) { callback->Continue(0); return; }
+    if (ask.allAllowed) { GrantDevices(permissions, callback); return; }
     // Hidden tabs can't ask: the prompt would appear over a different site.
-    if (host.window.attachedSheet || !Visible(id_)) { callback->Cancel(); return true; }
+    if (host.window.attachedSheet || !Visible(id_)) { callback->Cancel(); return; }
     NSAlert* alert = [[NSAlert alloc] init]; alert.messageText = @"Website permission";
     alert.informativeText = [NSString stringWithFormat:@"%s wants to use your %@. Derivative will remember your choice for this site; change it any time from the site controls button.", origin.ToString().c_str(), (permissions & CEF_MEDIA_PERMISSION_DEVICE_VIDEO_CAPTURE) ? ((permissions & CEF_MEDIA_PERMISSION_DEVICE_AUDIO_CAPTURE) ? @"camera and microphone" : @"camera") : @"microphone"];
     [alert addButtonWithTitle:@"Don't Allow"]; [alert addButtonWithTitle:@"Allow"];
@@ -473,9 +539,8 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     [alert beginSheetModalForWindow:host.window completionHandler:^(NSModalResponse response) {
       const bool allow = response == NSAlertSecondButtonReturn;
       self->Remember(site, asked, allow);
-      callback->Continue(allow ? permissions : 0);
+      if (allow) GrantDevices(permissions, callback); else callback->Continue(0);
     }];
-    return true;
   }
   bool OnShowPermissionPrompt(CefRefPtr<CefBrowser>, uint64_t, const CefString& origin, uint32_t permissions, CefRefPtr<CefPermissionPromptCallback> callback) override {
     const uint32_t supported = CEF_PERMISSION_TYPE_GEOLOCATION | CEF_PERMISSION_TYPE_NOTIFICATIONS | CEF_PERMISSION_TYPE_CLIPBOARD;
@@ -602,7 +667,7 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
   }
   bool OnBeforePopup(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, int,
       const CefString& url, const CefString&, WindowOpenDisposition disposition, bool user_gesture,
-      const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
+      const CefPopupFeatures&, CefWindowInfo& window_info, CefRefPtr<CefClient>& client,
       CefBrowserSettings&, CefRefPtr<CefDictionaryValue>&, bool*) override {
     // Alloy has no Chrome popup blocker: without this check any script could
     // open unlimited tabs or launch external apps without a click. A site the
@@ -615,14 +680,32 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
       else DerivativePopupBlocked(id_.c_str());
       return true;
     }
-    if (IsWebsite(url)) {
-      const std::string target = url.ToString(), page = browser ? browser->GetMainFrame()->GetURL().ToString() : "";
+    // Call windows often start blank and are filled in by the page that opened them.
+    const bool blank = url.empty() || url.ToString() == "about:blank";
+    if (IsWebsite(url) || (blank && disposition == CEF_WOD_NEW_POPUP)) {
+      const std::string target = blank ? "about:blank" : url.ToString(), page = browser ? browser->GetMainFrame()->GetURL().ToString() : "";
       const bool allowed = !page.empty() && DerivativeSitePermission(id_.c_str(), page.c_str(), "popups") == 1;
       // A click inside an embedded page from another site (course tools, sign-in
       // and payment frames) may open a tab, as in Chrome; the burst limit below
       // still stops a click from opening a flood of them.
       if (!allowed && !AllowOpen(target, disposition, true)) { DerivativePopupBlocked(id_.c_str()); return true; }
-      DerivativeOpenPopup(id_.c_str(), target.c_str(), disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_WINDOW ? 2 : 0);
+      // A window opened with window.open(url, name, "width=…") — call windows, "Sign in with…" —
+      // must stay linked to the page that opened it (window.opener, postMessage), or the call
+      // or sign-in never finishes. Let Chromium create it for real, shown as a tab.
+      if (disposition == CEF_WOD_NEW_POPUP && id_.rfind("peek-", 0) != 0) {
+        auto opener = pages.find(id_);
+        if (opener != pages.end()) {
+          const std::string popup = [NSUUID UUID].UUIDString.UTF8String;
+          auto& page = pages[popup]; page.space = opener->second.space; page.url = target; page.title = target; page.loading = true;
+          const NSRect bounds = host.bounds;
+          window_info.SetAsChild(CAST_NSVIEW_TO_CEF_WINDOW_HANDLE(host), CefRect(0, 0, bounds.size.width, bounds.size.height));
+          window_info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
+          client = new BrowserClient(popup);
+          DerivativeAdoptPopup(id_.c_str(), popup.c_str(), target.c_str());
+          return false;
+        }
+      }
+      if (!blank) DerivativeOpenPopup(id_.c_str(), target.c_str(), disposition == CEF_WOD_NEW_BACKGROUND_TAB ? 1 : disposition == CEF_WOD_NEW_WINDOW ? 2 : 0);
     }
     else External(url);
     return true;
