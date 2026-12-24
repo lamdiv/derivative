@@ -52,7 +52,7 @@ Not here yet: Boosts, Easels, Notes, Little Arc windows and sync between Macs.
 
 1. **[Download Derivative 1.0.7 (.dmg)](https://github.com/lamdiv/derivative/releases/download/v1.0.7/Derivative-1.0.7-macos-arm64.dmg)** for Apple Silicon Macs on macOS 14 or later.
 2. Open the DMG and drag **Derivative** to **Applications**.
-3. Bring your bookmarks and history over from **Settings → Import** (Arc, Chrome, Safari, Firefox, Edge and more).
+3. Bring your bookmarks and history over from **Settings → Import**: straight from Arc, Chrome, Brave or Edge, or from a bookmarks file exported by Safari or Firefox.
 
 The app is Developer ID signed and notarized by Apple. Updates arrive inside the app: an **Update** button appears in the sidebar, or choose **Derivative → Check for Updates…**. The ZIP, checksums and release notes are on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v1.0.7)**.
 
