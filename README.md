@@ -3,13 +3,14 @@
 </p>
 
 <h1 align="center">Derivative</h1>
-<p align="center">A little space for a curious internet.</p>
-<p align="center"><strong>A native macOS browser, powered by Chromium.</strong><br />Inspired by the little things that made Arc feel like home.</p>
+<p align="center"><strong>A new home for Arc fans.</strong></p>
+<p align="center">The sidebar, Spaces, favorites and little touches you loved about Arc,<br />in a native Mac browser powered by Chromium. Free, and still growing.</p>
 <p align="center">
   <strong><a href="https://github.com/lamdiv/derivative/releases/download/v1.0.7/Derivative-1.0.7-macos-arm64.dmg"><img src="assets/apple.svg" width="16" height="16" alt="" /> Download for Mac</a></strong><br />
   Version 1.0.7 · Apple Silicon · macOS 14+ · Signed &amp; notarized
 </p>
 <p align="center">
+  <a href="#coming-from-arc">Coming from Arc</a> ·
   <a href="#get-started">Get started</a> ·
   <a href="https://derivativebrowser.com">Website</a> ·
   <a href="docs/shortcuts.md">Shortcuts</a> ·
@@ -19,17 +20,39 @@
 
 ---
 
-Derivative is a small, independent browser for the Mac. It keeps the parts of your day apart in Spaces, keeps your favorite places one click away, and tucks everything else into a sidebar that gets out of the way. The interface is native SwiftUI and AppKit; websites run in Chromium, so the web works the way you expect.
+Missing Arc? Derivative is a small, independent browser for the Mac built around the same ideas: Spaces for the parts of your day, favorites one click away, and a sidebar that gets out of the way. The interface is native SwiftUI and AppKit; websites run in Chromium, so the web works the way you expect.
 
 [![Derivative 1.0 film: a calm, private browser for Mac](assets/demo/derivative-1.0-promo.jpg)](assets/demo/derivative-1.0-promo.mp4)
 
 **[▶ Watch the Derivative film](assets/demo/derivative-1.0-promo.mp4)** (25 seconds) · **[Feature tour](assets/demo/derivative.webm)** ([MP4](assets/demo/derivative.mp4)) · Music credits in [CREDITS.md](assets/demo/CREDITS.md).
 
+## Coming from Arc
+
+Most of what you reach for in Arc is already here, in the same place.
+
+| In Arc | In Derivative |
+| :--- | :--- |
+| Sidebar with Spaces | Sidebar with Spaces, on the left or right; swipe or **⌃1–9** to switch |
+| Favorites | Up to 12 favorite tiles per Space |
+| Pinned and Today tabs | Pinned, Today and folders |
+| Clear Today | **Clear** keeps the tab you're on; press again to clear it too |
+| Auto-archive | Unused Today tabs archive themselves; type "archive" in **⌘T** |
+| Command bar (**⌘T**) | **⌘T** for sites, search, open tabs, commands and past pages |
+| Peek | **⇧-click** a link for a floating card |
+| Split View | Drag a tab onto another, or **⌃⇧=** |
+| Profiles per Space | Each Space keeps its own sign-ins, passwords and extensions |
+| Space colors | Ten two-tone themes with gradient sidebars |
+| Chrome extensions | Chrome Web Store extensions, pinnable next to the address bar |
+
+**Bringing your stuff over:** **Settings → Import → Arc** copies your Arc bookmarks and history. Export your passwords from Arc as a CSV and import them in **Passwords**. Arc's Spaces and pinned tabs aren't in its export files, so set those up again here.
+
+Not here yet: Boosts, Easels, Notes, Little Arc windows and sync between Macs.
+
 ## Get started
 
 1. **[Download Derivative 1.0.7 (.dmg)](https://github.com/lamdiv/derivative/releases/download/v1.0.7/Derivative-1.0.7-macos-arm64.dmg)** for Apple Silicon Macs on macOS 14 or later.
 2. Open the DMG and drag **Derivative** to **Applications**.
-3. On first launch, bring your bookmarks, history and passwords over from **Settings → Import**.
+3. Bring your bookmarks and history over from **Settings → Import**: straight from Arc, Chrome, Brave or Edge, or from a bookmarks file exported by Safari or Firefox.
 
 The app is Developer ID signed and notarized by Apple. Updates arrive inside the app: an **Update** button appears in the sidebar, or choose **Derivative → Check for Updates…**. The ZIP, checksums and release notes are on the **[release page](https://github.com/lamdiv/derivative/releases/tag/v1.0.7)**.
 
