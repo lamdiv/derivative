@@ -358,11 +358,12 @@ extension SavedBrowserState {
         state = next
         return summary
     }
-    @discardableResult func open(_ url: String, spaceId: String? = nil, favoriteId: String? = nil, select shouldSelect: Bool = true) -> String? {
+    @discardableResult func open(_ url: String, spaceId: String? = nil, favoriteId: String? = nil, select shouldSelect: Bool = true, id: String? = nil) -> String? {
         let space = spaceId ?? state.activeSpaceId
-        guard SavedBrowserState.webURL(url) != nil, state.spaces.contains(where: { $0.id == space }) else { return nil }
+        // A blank page is allowed only for a window a site opened (it fills it in itself).
+        guard SavedBrowserState.webURL(url) != nil || (id != nil && url == "about:blank"), state.spaces.contains(where: { $0.id == space }) else { return nil }
         let ownedFavorite = favoriteId.flatMap { id in state.favorites.contains { $0.id == id && $0.spaceId == space } ? id : nil }
-        let tab = BrowserTab(id: UUID().uuidString, spaceId: space, url: url, title: URL(string: url)?.host ?? url, favoriteId: ownedFavorite, lastActive: Date().timeIntervalSince1970)
+        let tab = BrowserTab(id: id ?? UUID().uuidString, spaceId: space, url: url, title: URL(string: url)?.host ?? url, favoriteId: ownedFavorite, lastActive: Date().timeIntervalSince1970)
         state.tabs.append(tab)
         if shouldSelect { select(tab.id) } else { persist() }
         return tab.id
