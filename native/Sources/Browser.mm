@@ -774,6 +774,26 @@ class BrowserClient final : public CefClient, public WebContextMenus, public Cef
     }
     loginCandidates[id_] = candidate;
   }
+  // Chromium here has no DRM (Widevine). When a page asks for it, the tab moves to
+  // WebKit, which has Apple's FairPlay (WebKitPages.swift). Every frame is watched:
+  // video players often live in an embedded frame.
+  void OnLoadStart(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, TransitionType) override {
+    if (id_.rfind("peek-", 0) == 0) return;
+    frame->ExecuteJavaScript(R"JS((() => {
+      const media = navigator.requestMediaKeySystemAccess; if (!media || media.__derivative) return;
+      const wrapped = function(system, ...rest) {
+        if (/widevine|playready|fairplay/i.test(String(system))) console.log('derivative-drm:' + system);
+        return media.call(this, system, ...rest);
+      };
+      wrapped.__derivative = true; navigator.requestMediaKeySystemAccess = wrapped;
+    })())JS", frame->GetURL(), 0);
+  }
+  bool OnConsoleMessage(CefRefPtr<CefBrowser>, cef_log_severity_t, const CefString& message, const CefString&, int) override {
+    if (message.ToString().rfind("derivative-drm:", 0) != 0) return false;
+    const std::string id = id_;
+    dispatch_async(dispatch_get_main_queue(), ^{ DerivativeNeedsDRM(id.c_str()); });
+    return true;
+  }
   void OnLoadingStateChange(CefRefPtr<CefBrowser> browser, bool loading, bool back, bool forward) override {
     auto found = pages.find(id_); if (found == pages.end()) return;
     auto& page = found->second; page.loading = loading; page.back = back; page.forward = forward;
@@ -1502,6 +1522,13 @@ extern "C" int DerivativeSleepIdlePages(double seconds) {
     }
   }
   return probed;
+}
+// The tab lives on in WebKit: close its Chromium page without closing the tab.
+extern "C" void DerivativeDropPage(const char* id) {
+  auto found = pages.find(id); if (found == pages.end()) return;
+  auto& page = found->second; page.preserve = true; page.closing = true;
+  if (page.view) page.view.hidden = YES;
+  if (page.browser) page.browser->GetHost()->CloseBrowser(true); else pages.erase(found);
 }
 extern "C" void DerivativeFocusPage() { if (auto page = Active()) page->GetHost()->SetFocus(true); }
 

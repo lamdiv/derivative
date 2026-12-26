@@ -14,6 +14,8 @@ const server=createServer((req,res)=>{res.setHeader('content-type','text/html');
   // A call page opens its call window with window.open(url, name, features) and talks to it.
   if(req.url==='/caller')return res.end(`<!doctype html><title>Caller</title><button style="position:absolute;left:0;top:0;width:300px;height:100px" onclick="window.callWindow=window.open('/call','call','width=480,height=360')">Call</button><script>addEventListener('message',e=>{window.answer=e.data})</script>`);
   if(req.url==='/call')return res.end(`<!doctype html><title>Call</title><script>window.opener&&window.opener.postMessage('connected','*')</script>`);
+  // A video page that asks for DRM (Widevine), like Crunchyroll's player.
+  if(req.url==='/drm')return res.end(`<!doctype html><title>DRM video</title><script>/* Players ask once they've loaded. */setTimeout(()=>navigator.requestMediaKeySystemAccess&&navigator.requestMediaKeySystemAccess('com.widevine.alpha',[{videoCapabilities:[{contentType:'video/mp4; codecs="avc1.42E01E"'}]}]).catch(()=>{}),1000)</script><h1>video</h1>`);
   if(req.url==='/frame')return res.end(`<!doctype html><title>Frame</title><iframe src="http://localhost:${server.address().port}/inner" style="position:absolute;left:0;top:0;width:400px;height:200px;border:0"></iframe>`);
   if(req.url==='/inner')return res.end(`<!doctype html><button style="position:absolute;left:0;top:0;width:300px;height:100px" onclick="window.open('http://localhost:${server.address().port}/improve')">Improve score</button>`);
   res.end(`<!doctype html><title>Perm ${req.url}</title><h1>${req.url}</h1>`);});
@@ -72,6 +74,12 @@ try{
   assert.equal(await target.evaluate(()=>!!window.callWindow&&!window.callWindow.closed),true,'window.open must return the call window');
   await target.evaluate(()=>window.callWindow.close());
   await waitFor(async()=>!(await snapshot()).state.tabs.some(t=>t.url===address+'/call'),'closing the call window closes its tab');
+  // A page that asks for DRM moves to WebKit, keeps its tab, and its site is remembered.
+  await command(driver,'submit',{input:address+'/drm',newTab:true});
+  await waitFor(async()=>{const s=await snapshot();const tab=s.state.tabs.find(t=>t.url===address+'/drm');return tab&&s.webkitTabs.includes(tab.id);},'a page that asks for DRM must move to WebKit');
+  await waitFor(async()=>(await snapshot()).state.tabs.some(t=>t.url===address+'/drm'&&t.title==='DRM video'),'the WebKit tab reports its title');
+  assert.ok(((await snapshot()).state.webkitSites??[]).includes('127.0.0.1'),'the site is remembered for next time');
+  { const id=(await snapshot()).state.activeTabId; await command(driver,'closeTab',{id}); await waitFor(async()=>!(await snapshot()).webkitTabs.includes(id),'closing a WebKit tab closes its page'); }
   console.log('PASS: per-site permissions are remembered, changeable, saved per Space, control pop-ups, keep call windows linked, and reset.');
 }catch(error){console.error(logs.slice(-2000));throw error;}
 finally{target?.close();const exited=new Promise(r=>app.once('exit',r));app.kill();await exited;server.close();await rm(profile,{recursive:true,force:true,maxRetries:5});}

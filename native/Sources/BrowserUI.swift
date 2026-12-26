@@ -126,6 +126,7 @@ import QuartzCore
     var fullscreenTransitioning = false
     var appearanceObservation: NSKeyValueObservation?
     let splitDrop = SplitDropOverlay(frame: .zero)
+    let webkit = WebKitPages()
     var splitDropObservation: AnyCancellable?
     var findBar: FindBar?
     var findTabID: String?
@@ -316,6 +317,7 @@ import QuartzCore
         layoutPeek()
         layoutLinkStatus()
         if splitDrop.superview != nil { splitDrop.frame = pageHost.frame }
+        layoutWebKit()
         if ready { DerivativeLayoutPages(); layoutSplitHeaders(); layoutErrors() }
         layoutFindBar()
         alignWindowButtons()
@@ -367,6 +369,7 @@ import QuartzCore
             tab.id.withCString { DerivativeSelectPage($0) }
             ensurePage(tab)
             window.title = "\(tab.title) — Derivative"
+            if let page = webkit.view(tab.id), window.firstResponder === window || window.firstResponder == nil { window.makeFirstResponder(page) }
         } else {
             "".withCString { DerivativeSelectPage($0) }
             home.isHidden = false
@@ -374,6 +377,16 @@ import QuartzCore
             window.title = "Derivative"
         }
         model.error = ""; layout()
+    }
+    func layoutWebKit() { webkit.layout(active: store.state.activeTabId, in: pageHost, below: splitDivider) }
+    /// The page asked for DRM video: move the tab to WebKit and remember the site.
+    func switchToWebKit(_ id: String) {
+        guard !webkit.has(id), let tab = store.state.tabs.first(where: { $0.id == id }) else { return }
+        if let site = WebKitPages.site(tab.url), !(store.state.webkitSites ?? []).contains(site), !WebKitPages.knownSites.contains(where: { site == $0 || site.hasSuffix("." + $0) }) {
+            store.state.webkitSites = (store.state.webkitSites ?? []) + [site]
+        }
+        id.withCString { DerivativeDropPage($0) }
+        webkit.open(tab); showActive()
     }
     func selectTab(_ id: String) { store.select(id); showActive() }
     func selectSpace(_ id: String, duringSwipe: Bool = false) {
@@ -386,7 +399,10 @@ import QuartzCore
         // An empty Private Space disappears when you leave it.
         if leavingEmptyPrivate { store.state.spaces.removeAll { $0.id == privateSpaceID }; DerivativeDiscardPrivateContext() }
     }
-    func closeTab(_ id: String) { id.withCString { DerivativeClosePage($0) } }
+    func closeTab(_ id: String) {
+        if webkit.has(id) { webkit.close(id); tabClosed(id); return }
+        id.withCString { DerivativeClosePage($0) }
+    }
     func tabClosed(_ id: String) {
         // A peek that was kept became a normal tab and keeps its "peek-" id.
         if id.hasPrefix("peek-"), !store.state.tabs.contains(where: { $0.id == id }) { if id == peekTab?.id { closePeek(keep: false) }; return }
@@ -487,13 +503,13 @@ import QuartzCore
         if let id = store.state.activeTabId { closeTab(id) }
     }
     @objc func pinActiveTab() { if let id = store.state.activeTabId { model.pin(id) } }
-    @objc func reload() { DerivativeReload() }
+    @objc func reload() { if let page = webkit.view(store.state.activeTabId) { page.reload() } else { DerivativeReload() } }
     /// Paste without formatting: web pages take Chromium's pasteAndMatchStyle:, text fields AppKit's pasteAsPlainText:.
     @objc func pasteMatchingStyle() {
         if !NSApp.sendAction(Selector(("pasteAndMatchStyle:")), to: nil, from: self) { NSApp.sendAction(#selector(NSTextView.pasteAsPlainText(_:)), to: nil, from: self) }
     }
-    @objc func back() { DerivativeBack() }
-    @objc func forward() { DerivativeForward() }
+    @objc func back() { if let page = webkit.view(store.state.activeTabId) { page.goBack() } else { DerivativeBack() } }
+    @objc func forward() { if let page = webkit.view(store.state.activeTabId) { page.goForward() } else { DerivativeForward() } }
     func showSearch(edit: Bool, initialQuery: String? = nil) {
         hideWork?.cancel(); hideWork = nil
         guard store.active != nil || initialQuery != nil else { focusSearch(in: home, select: true); return }
@@ -570,12 +586,20 @@ import QuartzCore
             return
         }
         if newTab || store.active == nil { store.open(url.absoluteString); showActive() }
+        else if let page = webkit.view(store.state.activeTabId) { page.load(URLRequest(url: url)) }
+        else if let id = store.state.activeTabId, webkit.wants(url.absoluteString, remembered: store.state.webkitSites ?? []) {
+            // Going to a protected-video site from a Chromium tab: the tab moves to WebKit.
+            if let index = store.state.tabs.firstIndex(where: { $0.id == id }) { store.state.tabs[index].url = url.absoluteString }
+            switchToWebKit(id)
+        }
         else { url.absoluteString.withCString { DerivativeNavigate($0) }; DerivativeFocusPage() }
     }
     func update(_ id: String, title: String, url: String, loading: Bool, back: Bool, forward: Bool) {
         if id == peekTab?.id { if model.peekTitle != title { model.peekTitle = title }; if model.peekURL != url { model.peekURL = url }; return }
         if id == peekPrewarm?.id { peekPrewarm?.title = title; return }
         store.update(id, title: title, url: url, loading: loading, back: back, forward: forward)
+        // A Chromium tab that reached a protected-video site moves to WebKit.
+        if !webkit.has(id), webkit.wants(url, remembered: store.state.webkitSites ?? []) { DispatchQueue.main.async { [weak self] in self?.switchToWebKit(id) } }
         if loading, let index = store.state.tabs.firstIndex(where: { $0.id == id }), store.state.tabs[index].error != nil { store.state.tabs[index].error = nil; layoutErrors() }
         if id == store.state.activeTabId {
             let nextTitle = "\(title) — Derivative"
@@ -705,13 +729,14 @@ import QuartzCore
 
 @MainActor var currentController: BrowserController?
 @_cdecl("DerivativeCreateWindow") @MainActor func createWindow() -> UnsafeMutableRawPointer {
-    let created = BrowserController(); currentController = created; return Unmanaged.passUnretained(created.pageHost).toOpaque()
+    let created = BrowserController(); created.webkit.controller = created; currentController = created; return Unmanaged.passUnretained(created.pageHost).toOpaque()
 }
 @_cdecl("DerivativeReady") @MainActor func ready(_ startup: UnsafePointer<CChar>) { currentController?.bootstrap(String(cString: startup)) }
 @_cdecl("DerivativeUpdateTab") @MainActor func updateTab(_ id: UnsafePointer<CChar>, _ title: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>, _ loading: Bool, _ back: Bool, _ forward: Bool) {
     currentController?.update(String(cString: id), title: String(cString: title), url: String(cString: url), loading: loading, back: back, forward: forward)
 }
 @_cdecl("DerivativeTabClosed") @MainActor func tabClosed(_ id: UnsafePointer<CChar>) { currentController?.tabClosed(String(cString: id)) }
+@_cdecl("DerivativeNeedsDRM") @MainActor func needsDRM(_ id: UnsafePointer<CChar>) { currentController?.switchToWebKit(String(cString: id)) }
 @_cdecl("DerivativeFinishQuit") @MainActor func finishQuit() { currentController?.finishQuit() }
 @_cdecl("DerivativeCancelQuit") @MainActor func cancelQuit() { currentController?.showActive() }
 @_cdecl("DerivativeOpenPopup") @MainActor func openPopup(_ opener: UnsafePointer<CChar>, _ url: UnsafePointer<CChar>, _ mode: Int32) {

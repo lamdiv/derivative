@@ -124,6 +124,8 @@ import SwiftUI
     }
     func ensurePage(_ tab: BrowserTab) {
         if model.sleepingIDs.contains(tab.id) { model.sleepingIDs.remove(tab.id) }
+        if webkit.has(tab.id) { return }
+        if !tab.id.hasPrefix("peek-"), webkit.wants(tab.url, remembered: store.state.webkitSites ?? []) { webkit.open(tab); return }
         tab.id.withCString { id in tab.spaceId.withCString { space in tab.url.withCString { url in DerivativeCreatePage(id, space, url) } } } }
     func animateIn(_ view: NSView) {
         view.alphaValue = 0

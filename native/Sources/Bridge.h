@@ -59,6 +59,8 @@ void DerivativeSetDevToolsDock(int side);
 // mode: 0 foreground tab, 1 background tab (⌘-click), 2 peek (⇧-click).
 void DerivativeOpenPopup(const char* opener, const char* url, int mode);
 void DerivativeAdoptPopup(const char* opener, const char* id, const char* url);
+void DerivativeNeedsDRM(const char* id);
+void DerivativeDropPage(const char* id);
 void DerivativeSetPeek(const char* id);
 void DerivativeDiscardPrivateContext(void);
 void DerivativeLinkHover(const char* id, const char* url);
