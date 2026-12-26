@@ -1,12 +1,10 @@
-# Derivative 1.0.8
+# Derivative 1.0.9
 
 Signed and notarized by Apple, for Apple Silicon Macs running macOS 14 or later.
 
 ## What's new
 
-- **Calls work.** Call and sign-in windows that a site opens now stay connected to the page, so video calls (like Facebook and Messenger) and "Sign in with…" windows can finish.
-- **Screen sharing.** Sites can ask to share your screen; Derivative asks you every time.
-- **Clear camera and microphone help.** If macOS has the camera, microphone or screen recording turned off for Derivative, a note explains it, with a button that opens the right switch in System Settings.
+- **Protected video plays.** Crunchyroll, Netflix, Disney+ and other sites with copy-protected video now open those tabs in Apple's WebKit, which has FairPlay built in. Everything else stays on Chromium. In those tabs, sign in once more; Chrome extensions and password saving aren't available there.
 
 ## Install or update
 
